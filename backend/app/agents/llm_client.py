@@ -14,7 +14,7 @@ api_key = groq_api_key or gemini_api_key or openrouter_api_key
 
 if groq_api_key:
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=groq_api_key)
-    default_model = "llama-3.3-70b-versatile"
+    default_model = "openai/gpt-oss-120b"
 elif gemini_api_key:
     client = OpenAI(base_url="https://generativelanguage.googleapis.com/v1beta/openai/", api_key=gemini_api_key)
     default_model = "gemini-2.5-flash"
