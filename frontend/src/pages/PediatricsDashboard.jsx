@@ -7,7 +7,7 @@ export default function PediatricsDashboard({ user, onLogout, onNavigate }) {
 
   const fetchData = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/v1/pediatrics/patients');
+      const res = await fetch('/api/v1/pediatrics/patients');
       if (res.ok) setPatients(await res.json());
     } catch (err) {
       console.error(err);

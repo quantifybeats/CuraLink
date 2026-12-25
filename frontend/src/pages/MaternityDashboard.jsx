@@ -7,7 +7,7 @@ export default function MaternityDashboard({ user, onLogout, onNavigate }) {
 
   const fetchData = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/v1/maternity/patients');
+      const res = await fetch('/api/v1/maternity/patients');
       if (res.ok) setPatients(await res.json());
     } catch (err) {
       console.error(err);

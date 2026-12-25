@@ -11,9 +11,9 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
 
   const fetchData = async () => {
     try {
-      const ambRes = await fetch('http://localhost:8000/api/v1/trauma/ambulances');
-      const resusRes = await fetch('http://localhost:8000/api/v1/trauma/bays');
-      const queueRes = await fetch('http://localhost:8000/api/v1/trauma/queue');
+      const ambRes = await fetch('/api/v1/trauma/ambulances');
+      const resusRes = await fetch('/api/v1/trauma/bays');
+      const queueRes = await fetch('/api/v1/trauma/queue');
       if (ambRes.ok) setIncomingAmbulances(await ambRes.json());
       if (resusRes.ok) setActiveResus(await resusRes.json());
       if (queueRes.ok) setTraumaQueue(await queueRes.json());

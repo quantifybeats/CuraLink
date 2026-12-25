@@ -8,7 +8,7 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
   useEffect(() => {
     const fetchRequests = async () => {
       try {
-        const res = await fetch('http://localhost:8000/api/v1/pathology/requests');
+        const res = await fetch('/api/v1/pathology/requests');
         if (res.ok) {
           const data = await res.json();
           const formatted = data.map(req => ({
@@ -34,9 +34,9 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
   const handleAction = async (test) => {
     try {
       if (test.status === 'Pending') {
-        await fetch(`http://localhost:8000/api/v1/pathology/requests/${test.id}/status?status=processing`, { method: 'PUT' });
+        await fetch(`/api/v1/pathology/requests/${test.id}/status?status=processing`, { method: 'PUT' });
       } else if (test.status === 'Processing') {
-        await fetch(`http://localhost:8000/api/v1/pathology/results`, {
+        await fetch(`/api/v1/pathology/results`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ request_id: test.id, result_value: 'Completed - Normal', notes: 'Processed by Lab Tech' })

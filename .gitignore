@@ -28,3 +28,4 @@ frontend/.oxlintrc.json
 *.log
 .vercel
 CuraLink-main/
+.env*

@@ -8,10 +8,10 @@ export default function PatientJourneyTracker({ patientId, isDemoMode = false })
 
   const fetchJourney = async () => {
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/orchestration/patient-journey/${patientId}`);
+      const res = await fetch(`/api/v1/orchestration/patient-journey/${patientId}`);
       if (res.ok) setJourney(await res.json());
       
-      const evtRes = await fetch(`http://localhost:8000/api/v1/orchestration/events/${patientId}`);
+      const evtRes = await fetch(`/api/v1/orchestration/events/${patientId}`);
       if (evtRes.ok) setEvents(await evtRes.json());
     } catch (err) {
       console.error(err);
@@ -42,7 +42,7 @@ export default function PatientJourneyTracker({ patientId, isDemoMode = false })
 
     for (let step of steps) {
       try {
-        await fetch(`http://localhost:8000/api/v1/orchestration/events/emit?event_type=${step.type}&patient_id=${patientId}&department_id=${step.dept_id || ''}&details=${encodeURIComponent(step.details)}`, {
+        await fetch(`/api/v1/orchestration/events/emit?event_type=${step.type}&patient_id=${patientId}&department_id=${step.dept_id || ''}&details=${encodeURIComponent(step.details)}`, {
           method: 'POST'
         });
       } catch (e) {

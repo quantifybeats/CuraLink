@@ -1,0 +1,8 @@
+.freebuff
+.env*
+*.db*
+*.log
+*logs.json
+.DS_Store
+node_modules
+frontend/dist

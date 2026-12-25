@@ -8,8 +8,8 @@ export default function BloodBankDashboard({ user, onLogout, onNavigate }) {
 
   const fetchData = async () => {
     try {
-      const invRes = await fetch('http://localhost:8000/api/v1/blood-bank/inventory');
-      const reqRes = await fetch('http://localhost:8000/api/v1/blood-bank/requests');
+      const invRes = await fetch('/api/v1/blood-bank/inventory');
+      const reqRes = await fetch('/api/v1/blood-bank/requests');
       if (invRes.ok) setInventory(await invRes.json());
       if (reqRes.ok) {
         const reqs = await reqRes.json();
@@ -30,9 +30,9 @@ export default function BloodBankDashboard({ user, onLogout, onNavigate }) {
     try {
       const invItem = inventory.find(i => i.blood_group === req.blood_group);
       if (invItem) {
-        await fetch(`http://localhost:8000/api/v1/blood-bank/inventory/${invItem.id}/dispatch?units=${req.units_required}`, { method: 'PUT' });
+        await fetch(`/api/v1/blood-bank/inventory/${invItem.id}/dispatch?units=${req.units_required}`, { method: 'PUT' });
       }
-      await fetch(`http://localhost:8000/api/v1/blood-bank/requests/${req.id}/status?status=dispatched`, { method: 'PUT' });
+      await fetch(`/api/v1/blood-bank/requests/${req.id}/status?status=dispatched`, { method: 'PUT' });
       fetchData();
     } catch (err) {
       console.error(err);
