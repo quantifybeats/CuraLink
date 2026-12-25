@@ -29,3 +29,9 @@ frontend/.oxlintrc.json
 .vercel
 CuraLink-main/
 .env*
+
+# Local clutter
+.DS_Store
+.freebuff/
+frontend/.next/
+.superpowers/

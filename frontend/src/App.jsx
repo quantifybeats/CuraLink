@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import Landing from './pages/Landing';
 import PatientDashboard from './pages/PatientDashboard';
 import DoctorDashboard from './pages/DoctorDashboard';
 import NurseDashboard from './pages/NurseDashboard';
