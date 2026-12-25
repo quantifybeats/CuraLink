@@ -4,7 +4,7 @@ try:
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
     from backend.app.database import engine, Base, SessionLocal
-    from backend.app.routers import appointments, queue, notifications, post_recovery, research, orchestration, pathology, pharmacy, emergency, blood_bank, trauma, pediatrics, maternity
+    from backend.app.routers import appointments, queue, notifications, post_recovery, research, orchestration, pathology, pharmacy, emergency, blood_bank, trauma, pediatrics, maternity, ai_status
     from backend.app.auth.security import hash_password
     from backend.app.auth.router import router as auth_router
     from backend.app.models.models import HospitalDepartment, Doctor, Patient, Appointment, AppointmentStatus, QueueStatus
@@ -45,6 +45,7 @@ try:
     app.include_router(trauma.router, prefix="/api/v1/trauma")
     app.include_router(pediatrics.router, prefix="/api/v1/pediatrics")
     app.include_router(maternity.router, prefix="/api/v1/maternity")
+    app.include_router(ai_status.router, prefix="/api/v1")
     # Middleware to ensure database is seeded on the first request (safe for serverless imports)
     IS_SEEDED = False
     DEMO_PASSWORD_HASH = hash_password("password123")
