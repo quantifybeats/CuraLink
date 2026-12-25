@@ -66,6 +66,7 @@ class _Turn:
         self.state = json.loads(self.session.state or "{}")
         self.agent = "triage"  # every message starts with triage
         self.handoffs = []
+        self.triage = None  # this message's triage, asked for once
 
     # --- conversation ----------------------------------------------------
 
@@ -141,7 +142,7 @@ class _Turn:
             department = self.db.get(HospitalDepartment, previous["department_id"])
             complaint, urgency = previous["complaint"], previous["urgency"]
         else:
-            triage = triage_symptoms(self.message)
+            triage = self.triage or triage_symptoms(self.message)
             if triage.get("is_emergency") or triage.get("triage_category") == "emergency":
                 return self.escalate("triage_agent")
             complaint, urgency = self.message, triage.get("triage_category", "routine")
@@ -232,7 +233,7 @@ class _Turn:
         self.hand_off("reschedule", "Patient wants to cancel" if cancelling else "Patient wants another time")
         appointment = self.upcoming()
         if not appointment:
-            return self.reply("You have no upcoming visit to change. Ask me to book one.")
+            return self.reply("There is no upcoming visit to change. Ask me to book one.")
         doctor = f"Dr. {appointment.doctor.first_name} {appointment.doctor.last_name}"
         if cancelling:
             self.state["pending"] = {"kind": "cancel", "made": self.now.isoformat(),
@@ -325,6 +326,13 @@ class _Turn:
             appointment = self.db.get(Appointment, done["appointment_id"])
             if appointment and appointment.status != AppointmentStatus.cancelled:
                 return self.visit(appointment, done["text"])  # the same confirmation sent twice
+
+        # Red flags were checked in code; the model may still raise the urgency, whatever is being asked.
+        bare = _plain(self.message) in _YES | _NO or _choice(self.message, 9) is not None
+        if llm_client.is_configured() and not bare:
+            self.triage = triage_symptoms(self.message)
+            if self.triage.get("is_emergency"):
+                return self.escalate("triage_agent")
 
         if re.search(r"\bcancel", self.message.lower()):
             return self.change_visit(cancelling=True)

@@ -29,21 +29,23 @@ class EmergencyMatch:
 
 
 RED_FLAGS: dict = {
-    "cardiac": ("heart attack", "heartattack", "cardiac arrest"),
-    "breathing": ("breathless*", "choking", "gasping", "suffocat*"),
-    "stroke": ("stroke", "face drooping", "facial droop", "slurred speech", "sudden weakness", "sudden numbness"),
+    "cardiac": ("heart attack*", "heartattack*", "cardiac arrest"),
+    "breathing": ("breathless*", "choking", "gasping", "suffocat*", "drown*", "turned blue", "turning blue", "going blue", "blue lips", "lips are blue"),
+    "stroke": ("stroke", "strokes", "face drooping", "facial droop", "slurred speech", "sudden weakness", "sudden numbness", "cant speak", "cannot speak", "unable to speak"),
     "consciousness": (
         "unconscious*", "unresponsive", "not responding", "passed out", "fainted", "collapsed",
-        "not waking", "wont wake", "seizure", "convuls*",
+        "not waking", "wont wake", "seizure*", "convuls*", "feel faint", "feeling faint",
         "having fits", "having a fit", "getting fits", "epileptic fit*",
     ),
     "bleeding": ("vomiting blood", "coughing up blood", "coughing blood", "hemorrhag*", "haemorrhag*"),
-    "allergic reaction": ("anaphyla*", "throat is closing", "throat closing", "tongue is swelling", "swollen tongue"),
+    "allergic reaction": ("anaphyla*", "throat is closing", "throat closing", "throat is swelling", "throat swelling", "tongue is swelling", "swollen tongue"),
     "poisoning or overdose": ("overdos*", "poisoned", "swallowed poison"),
+    "bite or sting": ("snake bite*", "snakebite*", "bitten by a snake"),
     "self harm": (
         "suicid*", "kill myself", "kill my self", "end my life", "want to die", "self harm", "harm myself",
+        "dont want to live", "do not want to live", "no reason to live", "better off dead", "take my own life",
     ),
-    "severe injury": ("head injury", "severe burn", "hit by a car", "stabbed", "gunshot"),
+    "severe injury": ("head injury", "severe burn", "hit by a car", "stabbed", "gunshot", "been shot", "got shot", "was shot"),
 }
 
 # (category, groups): an emergency when one word from every group appears close together.
@@ -61,6 +63,14 @@ RED_FLAG_COMBOS: tuple = (
         ("bleed*",),
         ("heavy", "heavily", "severe", "lot", "lots", "wont", "nonstop", "profuse*", "uncontrol*"),
     )),
+    ("bleeding", (("blood", "bleed*"), ("gush*", "pouring", "spurt*"))),
+    ("bleeding", (("pregnan*",), ("bleed*",))),
+    ("stroke", (("face", "arm"), ("numb*", "droop*"))),
+    ("self harm", (("slit*", "slash*", "cut"), ("wrist*",))),
+    ("poisoning or overdose", (
+        ("drank", "drunk", "swallowed", "ate", "ingested"),
+        ("bleach", "acid", "pesticide*", "poison*", "kerosene", "phenyl", "detergent*"),
+    )),
     ("poisoning or overdose", (
         ("too",),
         ("many", "much"),
@@ -71,6 +81,13 @@ RED_FLAG_COMBOS: tuple = (
         ("whole", "entire", "bottle", "handful", "strip", "lot", "lots", "bunch"),
         ("pill*", "tablet*", "capsule*"),
     )),
+)
+
+# Wordings that need a number: ten or more pills at once. "500 mg" is a strength, not a count.
+RED_FLAG_PATTERNS: tuple = (
+    ("poisoning or overdose", re.compile(
+        r"\b(?:took|taken|swallowed|ate|eaten) (?:\w+ )?[1-9]\d+ (?!(?:mg|mcg|ml|g|units?)\b)(?:\w+ )?"
+        r"(?:tablets?|pills?|capsules?|paracetamol|ibuprofen|aspirin)\b")),
 )
 
 # How far apart (in words) the words of a combo may be.
@@ -121,6 +138,10 @@ def detect_emergency(message: str) -> Optional[EmergencyMatch]:
     for category, groups in RED_FLAG_COMBOS:
         if _find_combo(groups, words):
             return EmergencyMatch(phrase=" + ".join(group[0] for group in groups), category=category)
+    joined = " ".join(words)
+    for category, pattern in RED_FLAG_PATTERNS:
+        if pattern.search(joined):
+            return EmergencyMatch(phrase="many pills", category=category)
     return None
 
 

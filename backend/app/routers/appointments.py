@@ -209,26 +209,26 @@ def _escalate_if_red_flag(db: Session, text: str, patient_id: Optional[int] = No
 
 
 @router.post("/triage", response_model=TriageResponse)
-def triage_patient_symptoms(payload: TriageRequest, db: Session = Depends(get_db)):
+def triage_patient_symptoms(payload: TriageRequest, request: Request, db: Session = Depends(get_db)):
     result = triage_symptoms(payload.message)
     if result.get("is_emergency"):
         red_flag = detect_emergency(payload.message)
         escalation = escalate_emergency(
-            db, payload.patient_id, payload.message, red_flag.category if red_flag else "triage_agent"
+            db, payload.patient_id or patient_id_of(request), payload.message, red_flag.category if red_flag else "triage_agent"
         )
         return TriageResponse(**{**result, "pre_visit_instructions": escalation["message"], "escalated": True})
     return TriageResponse(**result)
 
 @router.post("/explain-report", response_model=ExplainReportResponse)
-def explain_patient_report(payload: ExplainReportRequest, db: Session = Depends(get_db)):
-    call_now = _escalate_if_red_flag(db, payload.text)
+def explain_patient_report(payload: ExplainReportRequest, request: Request, db: Session = Depends(get_db)):
+    call_now = _escalate_if_red_flag(db, payload.text, patient_id_of(request))
     if call_now:
         return ExplainReportResponse(explanation=call_now)
     return ExplainReportResponse(explanation=explain_medical_report(payload.text))
 
 @router.post("/diet-suggestion", response_model=DietSuggestionResponse)
-def generate_patient_diet(payload: DietSuggestionRequest, db: Session = Depends(get_db)):
-    call_now = _escalate_if_red_flag(db, payload.condition)
+def generate_patient_diet(payload: DietSuggestionRequest, request: Request, db: Session = Depends(get_db)):
+    call_now = _escalate_if_red_flag(db, payload.condition, patient_id_of(request))
     if call_now:
         return DietSuggestionResponse(suggestion=call_now)
     return DietSuggestionResponse(suggestion=generate_diet_suggestions(payload.condition))

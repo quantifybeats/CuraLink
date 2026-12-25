@@ -1,6 +1,7 @@
 """Layer 2: what each hospital agent does. Plain rules, so the swarm works with AI off.
 Every change goes through tools.run_tool, which checks the agent's list and audits it."""
 import json
+import re
 
 from sqlalchemy.orm import Session
 
@@ -10,7 +11,13 @@ from backend.app.models.models import (
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER
 from backend.app.swarm import tools
 
-_BLEEDING = ("bleed", "blood", "trauma", "accident", "fracture", "wound", "stab", "gunshot", "crash", "rta")
+_BLOOD_LOSS = re.compile(
+    r"\b(?:bleed\w*|blood\w*|h(?:a)?emorrhag\w*|trauma\w*|accident\w*|fracture\w*|wound\w*|crash\w*|"
+    r"stab|stabbed|stabbing|shot|gunshot|rta)\b", re.IGNORECASE)
+
+
+def shows_blood_loss(complaint: str) -> bool:
+    return _BLOOD_LOSS.search(complaint or "") is not None
 EMERGENCY_UNITS = 2
 DRILL_PREFIX, DRILL_PATIENT = "Drill:", "Drill Patient"
 UNIVERSAL_GROUP = "O-"  # the group given when the patient's own is unknown
@@ -79,7 +86,7 @@ def blood_bank(ctx: Context) -> str:
     complaint = (case.chief_complaint if case else "").lower()
     stock = ctx.use("check_stock", blood_group=UNIVERSAL_GROUP)
     units = stock.units_available if stock else 0
-    if not any(word in complaint for word in _BLEEDING):
+    if not shows_blood_loss(complaint):
         return f"{UNIVERSAL_GROUP} stock is {units} units. No sign of blood loss, so nothing was held."
     drill = ctx.is_drill()
     summary = (f"{DRILL_PREFIX + ' ' if drill else ''}Hold {EMERGENCY_UNITS} units of {UNIVERSAL_GROUP} "

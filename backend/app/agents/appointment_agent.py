@@ -40,10 +40,17 @@ def _mentions(message: str, *stems: str) -> bool:
 
 def _classify_by_keywords(message: str) -> str:
     """Intent without AI. Symptom wording falls through to booking, which triages it."""
-    if _mentions(message, "reschedul", "postpone", "move", "change"):
+    text = message.lower()
+    # "move" and "change" are about a visit only when a visit, a day or a time is named.
+    if _mentions(message, "reschedul", "postpone") or re.search(
+            r"\b(?:move|change|shift)\b.*\b(?:appointment|visit|booking|slot|time|date|it|to)\b", text):
         return "reschedule_appointment"
     if _mentions(message, "queue", "wait", "position", "line"):
         return "check_queue"
+    if re.search(r"\b(?:pain\w*|hurt\w*|ach\w+|wound\w*|fever\w*|swell\w*|swollen|vision|itch\w*|cough\w*|"
+                 r"injur\w*|vomit\w*|dizz\w*|burn\w*|sore\w*|infect\w*|numb\w*)\b", text) \
+            and not _mentions(message, "explain", "report", "diet", "eat", "food", "nutri"):
+        return "book_appointment"
     if _mentions(message, "hours", "open", "where", "floor", "located", "location", "bring", "document"):
         return "general_chat"
     if _mentions(message, "explain", "report"):
