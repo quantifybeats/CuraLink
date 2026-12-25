@@ -1,6 +1,6 @@
 import datetime
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator
 from backend.app.models.models import AppointmentStatus, NotificationType, NotificationCategory, StaffRole, PatientJourneyStatus
 
 # Department schemas
@@ -80,9 +80,22 @@ class AppointmentResponse(AppointmentBase):
         from_attributes = True
 
 # Agent request/response schemas
+MAX_CHAT_MESSAGE_LENGTH = 2000
+
+
 class AgentBookingRequest(BaseModel):
     patient_id: int
     message: str
+
+    @field_validator("message")
+    @classmethod
+    def _message_has_text_and_fits(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please type a message.")
+        if len(value) > MAX_CHAT_MESSAGE_LENGTH:
+            raise ValueError(f"Message is too long ({MAX_CHAT_MESSAGE_LENGTH} characters at most).")
+        return value
 
 class AgentBookingResponse(BaseModel):
     success: bool
@@ -92,6 +105,7 @@ class AgentBookingResponse(BaseModel):
     start_time: Optional[datetime.datetime] = None
     message: str
     escalated: bool = False
+    ai_mode: str = "live"  # "live" | "fallback": whether an AI provider answered during this reply
 
 # Queue schemas
 class QueueStatusResponse(BaseModel):

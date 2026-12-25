@@ -1,5 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Sparkles, User, Bot, Calendar, Clock, CheckCircle, HelpCircle, X, Terminal, ArrowRight } from 'lucide-react';
+import { Send, Sparkles, User, Bot, Calendar, Clock, CheckCircle, HelpCircle, X, Terminal, ArrowRight, AlertTriangle } from 'lucide-react';
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+// How the header shows whether an AI provider is answering.
+const AI_BADGES = {
+  live: { label: 'AI live', dot: 'bg-brand-teal', text: 'text-brand-teal', title: 'AI agents are answering.' },
+  offline: { label: 'AI offline', dot: 'bg-amber-500', text: 'text-amber-500', title: 'AI is offline. Replies use built-in rules. Emergency detection still works.' },
+  unknown: { label: 'AI standby', dot: 'bg-brand-muted', text: 'text-brand-muted', title: 'AI status is confirmed with your first message.' },
+};
 
 export default function AgentChat({ onClose, patientId }) {
   const [messages, setMessages] = useState([
@@ -11,7 +20,19 @@ export default function AgentChat({ onClose, patientId }) {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [aiMode, setAiMode] = useState('unknown'); // 'live' | 'offline' | 'unknown'
   const chatEndRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/v1/ai/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && AI_BADGES[data.mode]) setAiMode(data.mode);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -23,7 +44,7 @@ export default function AgentChat({ onClose, patientId }) {
     "Is Dr. Patel available tomorrow?",
     "Show available dermatologists.",
     "Check my current queue status.",
-    "Explain symptoms of chest tightness."
+    "Explain my latest blood report."
   ];
 
   const handleChipClick = (chipText) => {
@@ -55,10 +76,13 @@ export default function AgentChat({ onClose, patientId }) {
       const data = await response.json();
       setLoading(false);
 
+      if (data.ai_mode) setAiMode(data.ai_mode === 'live' ? 'live' : 'offline');
+
       if (response.ok && data.success) {
         setMessages(prev => [...prev, { 
           sender: 'bot', 
           text: data.message,
+          escalated: Boolean(data.escalated),
           appointment: data.doctor_name ? {
             doctor: data.doctor_name,
             specialty: data.specialty,
@@ -68,14 +92,16 @@ export default function AgentChat({ onClose, patientId }) {
       } else {
         setMessages(prev => [...prev, { 
           sender: 'bot', 
-          text: data.detail || 'I encountered an issue processing that. Could you try specifying the department or doctor name?' 
+          text: response.status === 422
+            ? `Please send a message of 1 to ${MAX_MESSAGE_LENGTH} characters.`
+            : (typeof data.detail === 'string' && data.detail) || 'I encountered an issue processing that. Could you try specifying the department or doctor name?' 
         }]);
       }
     } catch (error) {
       setLoading(false);
       setMessages(prev => [...prev, { 
         sender: 'bot', 
-        text: 'The scheduling mesh connection failed. Please ensure the FastAPI backend is running.' 
+        text: 'I could not reach the scheduling service. Please try again, or contact reception.' 
       }]);
     }
   };
@@ -89,18 +115,22 @@ export default function AgentChat({ onClose, patientId }) {
             <Sparkles className="w-5 h-5 text-brand-accent animate-pulse" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-brand-text font-display flex items-center gap-2">
-              CuraLink Concierge
-              <span className="w-2 h-2 rounded-full bg-brand-teal animate-pulse" />
-            </h4>
-            <span className="text-[10px] text-brand-muted font-mono uppercase tracking-wider block">Agent Grid Sync</span>
+            <h4 className="font-bold text-sm text-brand-text font-display">CuraLink Concierge</h4>
+            <span
+              className={`text-[10px] font-mono uppercase tracking-wider flex items-center gap-1.5 ${AI_BADGES[aiMode].text}`}
+              title={AI_BADGES[aiMode].title}
+            >
+              <span className={`w-2 h-2 rounded-full ${AI_BADGES[aiMode].dot}`} />
+              {AI_BADGES[aiMode].label}
+            </span>
           </div>
         </div>
         {onClose && (
           <button aria-label="Close" 
             onClick={onClose}
             className="p-1.5 hover:bg-brand-border/40 rounded-lg text-brand-muted hover:text-brand-text transition-colors cursor-pointer"
-          >`n<X className="w-4.5 h-4.5" />
+          >
+            <X className="w-4.5 h-4.5" />
           </button>
         )}
       </div>
@@ -116,11 +146,22 @@ export default function AgentChat({ onClose, patientId }) {
             )}
             
             <div className="max-w-[85%] flex flex-col gap-2">
-              <div className={`p-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line shadow-sm border ${
-                msg.sender === 'user' 
-                  ? 'bg-brand-accent text-white border-brand-accent font-medium rounded-tr-none' 
-                  : 'bg-brand-bg/50 text-brand-text border-brand-border rounded-tl-none'
-              }`}>
+              <div
+                role={msg.escalated ? 'alert' : undefined}
+                className={`p-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line shadow-sm border ${
+                  msg.sender === 'user'
+                    ? 'bg-brand-accent text-white border-brand-accent font-medium rounded-tr-none'
+                    : msg.escalated
+                      ? 'bg-red-500/10 text-red-500 border-red-500/50 font-semibold rounded-tl-none'
+                      : 'bg-brand-bg/50 text-brand-text border-brand-border rounded-tl-none'
+                }`}
+              >
+                {msg.escalated && (
+                  <span className="flex items-center gap-1.5 mb-1.5 text-[10px] font-extrabold uppercase tracking-wider">
+                    <AlertTriangle className="w-4 h-4" />
+                    Possible emergency
+                  </span>
+                )}
                 {msg.text}
               </div>
 
@@ -198,6 +239,7 @@ export default function AgentChat({ onClose, patientId }) {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          maxLength={MAX_MESSAGE_LENGTH}
           placeholder="Type or select a question..."
           className="flex-1 px-4 py-2.5 bg-brand-bg border border-brand-border rounded-xl focus:outline-none focus:border-brand-accent text-xs text-brand-text placeholder-brand-muted shadow-inner"
           disabled={loading}

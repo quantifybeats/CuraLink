@@ -171,6 +171,15 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
     return f"{greeting}\n\n{body}\n\nWarm regards,\nCuraLink"
 
 def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
+    """Handle one chat message. The reply says whether AI was available while answering it."""
+    llm_client.reset_degraded()
+    result = _handle_message(db, patient_id, message)
+    ai_available = llm_client.is_configured() and not llm_client.was_degraded()
+    result["ai_mode"] = "live" if ai_available else "fallback"
+    return result
+
+
+def _handle_message(db: Session, patient_id: int, message: str) -> dict:
     # Safety first: red flags are checked in plain code before any agent runs.
     red_flag = detect_emergency(message)
     if red_flag:
