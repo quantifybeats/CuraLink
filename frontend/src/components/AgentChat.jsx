@@ -187,7 +187,8 @@ export default function AgentChat({ onClose, patientId }) {
                     Possible emergency
                   </span>
                 )}
-                {msg.text}
+                {/* the buttons below already list the times */}
+                {msg.slots?.length ? msg.text.replace(/^\d\. .*(\n|$)/gm, '') : msg.text}
               </div>
 
               {/* Offered times: one tap answers with the number */}

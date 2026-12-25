@@ -72,7 +72,7 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
   const [loadingTriage, setLoadingTriage] = useState(false);
 
   // Emergency request state
-  const [dispatchAddress, setDispatchAddress] = useState('123 Cyber Way, Cyberabad');
+  const [dispatchAddress, setDispatchAddress] = useState('');
   const [emergencySymptoms, setEmergencySymptoms] = useState('');
   const [emergencyDispatched, setEmergencyDispatched] = useState(false);
   const [emergencyReply, setEmergencyReply] = useState('');
@@ -1769,7 +1769,8 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
                     <label className="font-black text-red-700 block uppercase">Where you are</label>
                     <input 
                       type="text"
-                      required
+                      placeholder="Address or landmark (optional)"
+                      maxLength={200}
                       value={dispatchAddress}
                       onChange={(e) => setDispatchAddress(e.target.value)}
                       className="w-full p-2 bg-brand-card border border-red-500/25 rounded-xl focus:outline-none font-bold text-brand-text font-sans"
@@ -1783,6 +1784,7 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
                       required
                       placeholder="e.g. Sudden chest constriction, loss of consciousness..."
                       value={emergencySymptoms}
+                      maxLength={500}
                       onChange={(e) => setEmergencySymptoms(e.target.value)}
                       className="w-full p-2 bg-brand-card border border-red-500/25 rounded-xl focus:outline-none font-semibold text-brand-text"
                     />
