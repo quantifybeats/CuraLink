@@ -79,46 +79,27 @@ export default function ReceptionDashboard({ user, onLogout, onNavigate }) {
     if (!walkInName || !walkInPhone) return;
 
     try {
-      // 1. Create a dummy patient or use default patient
-      // Send register checkin
-      const nameParts = walkInName.split(' ');
-      const firstName = nameParts[0] || 'Walk-In';
-      const lastName = nameParts.slice(1).join(' ') || 'Patient';
-      
-      // Let's create an appointment for patient ID 1 for simplicity, or create a patient
-      // Send create appointment post to backend
-      const todayStr = new Date().toISOString().split('T')[0];
-      const startStr = `${todayStr}T10:00:00`;
-      const endStr = `${todayStr}T10:30:00`;
-
-      const response = await fetch('/api/v1/appointments/', {
+      const response = await fetch('/api/v1/appointments/walk-in', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          patient_id: 1, // Fallback demo patient
+          name: walkInName,
+          phone: walkInPhone,
           doctor_id: Number(walkInDoctor),
-          department_id: Number(walkInDept),
-          start_time: startStr,
-          end_time: endStr,
-          status: 'scheduled',
-          chief_complaint: `${walkInComplaint || 'Walk-in Intake'} (Walk-in Name: ${walkInName}, Phone: ${walkInPhone})`
+          complaint: walkInComplaint,
         })
       });
+      const data = await response.json();
 
       if (response.ok) {
-        const apptData = await response.json();
-        // Automatically check them in to insert into live queue
-        await fetch(`/api/v1/queue/check-in?appointment_id=${apptData.id}`, {
-          method: 'POST'
-        });
-
-        alert(`Intake checked in successfully! Token slot issued for ${walkInName}.`);
+        alert(`${walkInName} is checked in, number ${data.position} in the queue.`);
         setWalkInName('');
         setWalkInPhone('');
         setWalkInComplaint('');
         fetchData();
       } else {
-        alert("Failed to submit intake");
+        // An emergency comes back here with the number to call, so show it as it is.
+        alert(typeof data.detail === 'string' ? data.detail : 'Please check the name, phone and doctor.');
       }
     } catch (err) {
       console.error(err);
@@ -168,6 +149,8 @@ export default function ReceptionDashboard({ user, onLogout, onNavigate }) {
       if (response.ok) {
         alert(`Logged ${delayMins} min delay for Doctor. Auto-shifting schedules and dispatched SMS notifications.`);
         fetchData();
+      } else {
+        alert(data.detail || 'The delay could not be saved. Nothing was moved.');
       }
     } catch (e) {
       console.error(e);

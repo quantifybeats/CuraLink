@@ -53,20 +53,19 @@ def find_slots(db: Session, department_id: int, window: Window, now: dt.datetime
     if not department or not doctors:
         return []
 
-    taken = {
-        (row.doctor_id, row.start_time)
-        for row in db.query(Appointment.doctor_id, Appointment.start_time).filter(
-            Appointment.doctor_id.in_([d.id for d in doctors]),
-            Appointment.status != AppointmentStatus.cancelled,
-            Appointment.start_time >= dt.datetime.combine(window.first_day, dt.time(0)),
-            Appointment.start_time < dt.datetime.combine(window.last_day, dt.time(0)) + dt.timedelta(days=1),
-        )
-    }
-    load = {d.id: sum(1 for doctor, _ in taken if doctor == d.id) for d in doctors}
+    busy = db.query(Appointment.doctor_id, Appointment.start_time, Appointment.end_time).filter(
+        Appointment.doctor_id.in_([d.id for d in doctors]),
+        Appointment.status != AppointmentStatus.cancelled,
+        Appointment.start_time >= dt.datetime.combine(window.first_day, dt.time(0)),
+        Appointment.start_time < dt.datetime.combine(window.last_day, dt.time(0)) + dt.timedelta(days=1),
+    ).all()
+    load = {d.id: sum(1 for visit in busy if visit.doctor_id == d.id) for d in doctors}
 
     found = []
     for start in _times(window, now):
-        free = [d for d in doctors if (d.id, start) not in taken]
+        # Overlap, not equal start: a delayed visit can sit between two times on the grid.
+        free = [d for d in doctors if not any(
+            v.doctor_id == d.id and v.start_time < start + SLOT and v.end_time > start for v in busy)]
         if not free:
             continue
         doctor = min(free, key=lambda d: (load[d.id], d.id))
@@ -78,8 +77,22 @@ def find_slots(db: Session, department_id: int, window: Window, now: dt.datetime
     return found
 
 
-def _save(db: Session, appointment: Appointment) -> Appointment:
+def _check_free(db: Session, slot: "Slot", ignore: int = None) -> None:
+    clash = db.query(Appointment.id).filter(
+        Appointment.doctor_id == slot.doctor_id, Appointment.status != AppointmentStatus.cancelled,
+        Appointment.start_time < slot.end, Appointment.end_time > slot.start)
+    if ignore:
+        clash = clash.filter(Appointment.id != ignore)
+    if clash.first():
+        raise SlotTaken()
+
+
+def _save(db: Session, appointment: Appointment, also=None) -> Appointment:
+    """`also(appointment)` runs before the commit, so what it writes is saved with the visit or not at all."""
     try:
+        db.flush()
+        if also:
+            also(appointment)
         db.commit()
     except IntegrityError as error:
         db.rollback()
@@ -88,22 +101,24 @@ def _save(db: Session, appointment: Appointment) -> Appointment:
     return appointment
 
 
-def book(db: Session, patient_id: int, slot: Slot, complaint: str) -> Appointment:
+def book(db: Session, patient_id: int, slot: Slot, complaint: str, also=None) -> Appointment:
+    _check_free(db, slot)
     appointment = Appointment(
         patient_id=patient_id, doctor_id=slot.doctor_id, department_id=slot.department_id,
         start_time=slot.start, end_time=slot.end, status=AppointmentStatus.scheduled,
         chief_complaint=complaint,
     )
     db.add(appointment)
-    return _save(db, appointment)
+    return _save(db, appointment, also)
 
 
-def move(db: Session, appointment: Appointment, slot: Slot) -> Appointment:
+def move(db: Session, appointment: Appointment, slot: Slot, also=None) -> Appointment:
+    _check_free(db, slot, ignore=appointment.id)
     appointment.doctor_id = slot.doctor_id
     appointment.department_id = slot.department_id
     appointment.start_time, appointment.end_time = slot.start, slot.end
     appointment.status = AppointmentStatus.scheduled
-    return _save(db, appointment)
+    return _save(db, appointment, also)
 
 
 def cancel(db: Session, appointment: Appointment) -> Appointment:

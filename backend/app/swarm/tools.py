@@ -16,12 +16,12 @@ def find_slots(db, *, department_id, window, now, doctor_id=None, limit=3):
     return slots.find_slots(db, department_id, window, now, limit=limit, doctor_id=doctor_id)
 
 
-def book(db, *, patient_id, slot, complaint):
-    return slots.book(db, patient_id, slot, complaint)
+def book(db, *, patient_id, slot, complaint, also=None):
+    return slots.book(db, patient_id, slot, complaint, also)
 
 
-def reschedule(db, *, appointment, slot):
-    return slots.move(db, appointment, slot)
+def reschedule(db, *, appointment, slot, also=None):
+    return slots.move(db, appointment, slot, also)
 
 
 def cancel(db, *, appointment):

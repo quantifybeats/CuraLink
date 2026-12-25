@@ -1,9 +1,12 @@
+import datetime
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from backend.app.auth.policy import patient_id_of
 from backend.app.safety.escalation import EMERGENCY_MESSAGE_NO_ALERT
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from backend.app.database import get_db
 from backend.app.schemas.schemas import AppointmentCreate, AppointmentResponse, AgentBookingRequest, AgentBookingResponse, DoctorResponse, DepartmentResponse, AppointmentReschedule, PatientResponse, PatientCreate
 from backend.app.models.models import Appointment, AppointmentStatus, Doctor, HospitalDepartment, Patient
@@ -13,6 +16,10 @@ from backend.app.agents.clinical_expert_agent import explain_medical_report, gen
 from backend.app.safety.emergency_rules import detect_emergency
 from backend.app.safety.escalation import escalate_emergency
 from backend.app.schemas.schemas import MAX_CHAT_MESSAGE_LENGTH
+from backend.app.clock import hospital_now
+from backend.app.routers.queue import check_in_patient
+from backend.app.scheduling import slots
+from backend.app.scheduling.when import Window
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -89,6 +96,52 @@ def create_appointment(appointment: AppointmentCreate, db: Session = Depends(get
     db.refresh(db_appointment)
     return db_appointment
 
+UNKNOWN_BIRTH_DATE = datetime.datetime(1900, 1, 1)  # reception does not ask; the column cannot be empty
+
+
+class WalkInRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(min_length=3, max_length=20)
+    doctor_id: int
+    complaint: str = Field(default="", max_length=500)
+
+
+@router.post("/walk-in")
+def register_walk_in(req: WalkInRequest, db: Session = Depends(get_db)):
+    """Someone at the desk: their own record, the doctor's next free time today, and a queue token."""
+    doctor = db.get(Doctor, req.doctor_id)
+    words = req.name.split()
+    if not doctor or not doctor.is_active or not words:
+        raise HTTPException(status_code=404, detail="Choose a doctor and type the patient's name.")
+    first, last = words[0], " ".join(words[1:]) or "(walk-in)"
+    patient = db.query(Patient).filter(Patient.first_name == first, Patient.last_name == last,
+                                       Patient.phone_number == req.phone).first()
+    if not patient:
+        patient = Patient(first_name=first, last_name=last, phone_number=req.phone,
+                          date_of_birth=UNKNOWN_BIRTH_DATE,
+                          medical_record_number=f"WALK-{secrets.token_hex(4).upper()}")
+        db.add(patient)
+        db.commit()
+    red_flag = detect_emergency(req.complaint)
+    if red_flag:
+        escalation = escalate_emergency(db, patient.id, req.complaint, red_flag.category)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=escalation["message"])
+
+    now = hospital_now()
+    today = Window(now.date(), now.date())
+    found = slots.find_slots(db, doctor.department_id, today, now, limit=1, doctor_id=doctor.id)
+    # After hours or a full day: they are here, so they join the queue now.
+    start = found[0].start if found else now.replace(microsecond=0)
+    visit = Appointment(patient_id=patient.id, doctor_id=doctor.id, department_id=doctor.department_id,
+                        start_time=start, end_time=start + slots.SLOT, status=AppointmentStatus.scheduled,
+                        chief_complaint=req.complaint or "Walk-in")
+    db.add(visit)
+    db.commit()
+    place = check_in_patient(visit.id, db)
+    return {"appointment_id": visit.id, "patient_id": patient.id, "position": place.current_position,
+            "start_time": start.isoformat()}
+
+
 @router.get("/", response_model=List[AppointmentResponse])
 def get_appointments(request: Request, db: Session = Depends(get_db)):
     visits = db.query(Appointment)
@@ -127,11 +180,14 @@ def update_appointment_status(appointment_id: int, status_str: AppointmentStatus
     return appointment
 
 # Trigger Doctor Delay Rescheduling Agent
-from backend.app.agents.rescheduling_agent import run_rescheduling_agent
+from backend.app.agents.rescheduling_agent import VisitClash, run_rescheduling_agent
 
 @router.post("/doctor-delay")
 def trigger_doctor_delay(doctor_id: int, delay_minutes: int, db: Session = Depends(get_db)):
-    rescheduled = run_rescheduling_agent(db, doctor_id, delay_minutes)
+    try:
+        rescheduled = run_rescheduling_agent(db, doctor_id, delay_minutes)
+    except VisitClash:
+        raise HTTPException(status_code=409, detail="A new time is already taken by another visit. Nothing was moved.")
     return {
         "success": True,
         "message": f"Successfully rescheduled {len(rescheduled)} appointments for Doctor ID {doctor_id}.",

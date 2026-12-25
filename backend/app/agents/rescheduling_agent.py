@@ -1,6 +1,7 @@
 import datetime
 import logging
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.clock import hospital_now
@@ -54,6 +55,10 @@ def generate_delay_sms(patient_name: str, doctor_name: str, complaint: str, dela
     return f"{greeting} {body}"
 
 
+class VisitClash(Exception):
+    """A new time is already held by a visit that is not being moved."""
+
+
 def run_rescheduling_agent(db: Session, doctor_id: int, delay_minutes: int) -> list:
     # 1. Fetch doctor details
     doctor = db.query(Doctor).filter(Doctor.id == doctor_id).first()
@@ -66,22 +71,27 @@ def run_rescheduling_agent(db: Session, doctor_id: int, delay_minutes: int) -> l
     # 2. Find all upcoming scheduled/confirmed appointments for this doctor today
     appointments = db.query(Appointment).filter(
         Appointment.doctor_id == doctor_id,
-        Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.confirmed]),
+        Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.confirmed,
+                                AppointmentStatus.checked_in]),
         Appointment.start_time >= now
-    ).all()
+    ).order_by(Appointment.start_time).all()
+
+    # One at a time, starting at the far end, so no visit lands on one that has not moved yet.
+    shift = datetime.timedelta(minutes=delay_minutes)
+    old_starts = {appt.id: appt.start_time for appt in appointments}
+    try:
+        for appt in (reversed(appointments) if delay_minutes > 0 else appointments):
+            appt.start_time, appt.end_time = appt.start_time + shift, appt.end_time + shift
+            db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        raise VisitClash() from error
 
     rescheduled_list = []
 
     for appt in appointments:
-        # Shift start and end times
-        old_start = appt.start_time
-        new_start = old_start + datetime.timedelta(minutes=delay_minutes)
-        new_end = appt.end_time + datetime.timedelta(minutes=delay_minutes)
+        old_start, new_start = old_starts[appt.id], appt.start_time
 
-        # Update appointment record in DB
-        appt.start_time = new_start
-        appt.end_time = new_end
-        
         # Fetch patient details
         patient = db.query(Patient).filter(Patient.id == appt.patient_id).first()
         patient_name = f"{patient.first_name} {patient.last_name}" if patient else "Valued Patient"

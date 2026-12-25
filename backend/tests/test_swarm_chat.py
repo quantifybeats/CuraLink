@@ -34,7 +34,7 @@ def test_rash_goes_triage_to_booking_and_offers_without_booking():
     assert appointment_count() == before
 
 
-@pytest.mark.parametrize("answer", ["1", "yes", "the first one", "book 1"])
+@pytest.mark.parametrize("answer", ["1", "the first one", "book 1"])
 def test_confirming_books_the_offered_time(answer):
     offer = chat(client, "book a dermatologist next tuesday evening")
     done = chat(client, answer)

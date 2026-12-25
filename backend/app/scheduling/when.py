@@ -19,6 +19,7 @@ class Window:
     start_hour: int = OPEN_HOUR
     end_hour: int = CLOSE_HOUR
     exact: bool = False  # True when the patient named a day
+    timed: bool = False  # True when the patient named a time of day
 
 
 def _date(year: int, month: int, day: int):
@@ -81,15 +82,15 @@ def _hours(text: str):
         if meridiem == "am" and hour == 12:
             hour = 0
         if OPEN_HOUR <= hour < CLOSE_HOUR:
-            return hour, CLOSE_HOUR
+            return hour, CLOSE_HOUR, True
     for word, hours in _PERIODS.items():
         if re.search(rf"\b{word}\b", text):
-            return hours
-    return OPEN_HOUR, CLOSE_HOUR
+            return (*hours, True)
+    return OPEN_HOUR, CLOSE_HOUR, False
 
 
 def parse_when(message: str, now: dt.datetime) -> Window:
     text = (message or "").lower()
     first, last, named = _day_range(text, now.date())
-    start, end = _hours(text)
-    return Window(first, last, start, end, exact=named)
+    start, end, timed = _hours(text)
+    return Window(first, last, start, end, exact=named, timed=timed)

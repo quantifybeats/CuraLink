@@ -44,7 +44,7 @@ def _choice(message: str, count: int):
         number = int(found.group(1))
     else:
         found = re.fullmatch(r"(?:book )?(?:the )?(first|second|third|1st|2nd|3rd)(?: one| slot| option| time)?(?: please)?", text)
-        number = _ORDINALS[found.group(1)] if found else (1 if text in _YES else 0)
+        number = _ORDINALS[found.group(1)] if found else (1 if text in _YES and count == 1 else 0)
     return number - 1 if 1 <= number <= count else None
 
 
@@ -104,6 +104,13 @@ class _Turn:
             slots=[{"number": n, "doctor_name": s.doctor_name, "specialty": s.department,
                     "start_time": s.start.isoformat()} for n, s in enumerate(found, 1)])
 
+    def which_one(self, pending: dict) -> dict:
+        numbers = [str(n) for n in range(1, len(pending["slots"]) + 1)]
+        return self.reply(
+            f"Which time would you like? Reply {', '.join(numbers[:-1])} or {numbers[-1]}.", awaiting="confirm",
+            slots=[{"number": n, "doctor_name": s["doctor_name"], "specialty": s["department"],
+                    "start_time": s["start"]} for n, s in enumerate(pending["slots"], 1)])
+
     def visit(self, appointment: Appointment, text: str) -> dict:
         doctor = appointment.doctor
         return self.reply(text, appointment_id=appointment.id,
@@ -136,7 +143,7 @@ class _Turn:
         previous = self.pending() if (self.pending() or {}).get("kind") == "book" else None
         specialty, doctor = keyword_specialty(self.message), self.named_doctor()
         when = parse_when(self.message, self.now)
-        refine = previous and not doctor and specialty is None and (when.exact or (when.start_hour, when.end_hour) != (9, 18))
+        refine = previous and not doctor and specialty is None and (when.exact or when.timed)
 
         if refine:
             department = self.db.get(HospitalDepartment, previous["department_id"])
@@ -175,26 +182,36 @@ class _Turn:
         slot = slots.Slot(chosen["doctor_id"], chosen["doctor_name"], chosen["department_id"],
                           chosen["department"], datetime.datetime.fromisoformat(chosen["start"]))
         appointment = self.db.get(Appointment, pending["appointment_id"]) if kind == "move" else None
+        done_text = (f"Your visit is {'moved to' if kind == 'move' else 'booked for'} "
+                     f"{_when_text(slot.start)} with {slot.doctor_name}.")
+
+        def remember(visit):  # saved in the same commit as the visit, so a retry cannot book twice
+            self.state.pop("pending", None)
+            self.state["done"] = {"made": self.now.isoformat(), "appointment_id": visit.id, "text": done_text}
+            self.session.state = json.dumps(self.state, default=str)
+
         try:
             if slot.start <= self.now:
                 raise slots.SlotTaken()
             if kind == "move":
                 if not appointment or appointment.patient_id != self.patient.id:
                     return self.reply("I can't find that visit any more. Please ask again.")
-                appointment = self.use("reschedule", appointment=appointment, slot=slot)
+                appointment = self.use("reschedule", appointment=appointment, slot=slot, also=remember)
             else:
-                appointment = self.use("book", patient_id=self.patient.id, slot=slot, complaint=pending["complaint"])
+                appointment = self.use("book", patient_id=self.patient.id, slot=slot, complaint=pending["complaint"],
+                                       also=remember)
         except slots.SlotTaken:
+            mine = self.db.query(Appointment).filter(
+                Appointment.patient_id == self.patient.id, Appointment.doctor_id == slot.doctor_id,
+                Appointment.start_time == slot.start, Appointment.status != AppointmentStatus.cancelled).first()
+            if mine:  # the same answer arrived twice at once and the other one saved it
+                return self.visit(mine, done_text)
             found, _ = self.find(slot.department_id, window=parse_when("", self.now))
             keep = {k: v for k, v in pending.items() if k not in ("slots", "made", "kind")}
             return self.offer(kind, found, "That time has just gone. These are still free:", **keep)
 
-        self.state.pop("pending", None)
-        if kind == "move":
-            text = f"Your visit is moved to {_when_text(slot.start)} with {slot.doctor_name}."
-        else:
-            text = self.confirmation(slot, pending.get("urgency", "routine"))
-        self.state["done"] = {"made": self.now.isoformat(), "appointment_id": appointment.id, "text": text}
+        text = done_text if kind == "move" else self.confirmation(slot, pending.get("urgency", "routine"))
+        self.state["done"]["text"] = text
         self.announce("APPOINTMENT_MOVED" if kind == "move" else "APPOINTMENT_BOOKED", appointment)
         return self.visit(appointment, text)
 
@@ -320,8 +337,10 @@ class _Turn:
                 index = _choice(self.message, len(pending["slots"]))
                 if index is not None:
                     return self.confirm(pending, index)
+                if _plain(self.message) in _YES:
+                    return self.which_one(pending)
         done = self.state.get("done")
-        if not pending and done and _choice(self.message, 3) is not None and \
+        if not pending and done and (_plain(self.message) in _YES or _choice(self.message, 3) is not None) and \
                 datetime.datetime.fromisoformat(done["made"]) + OFFER_LASTS > self.now:
             appointment = self.db.get(Appointment, done["appointment_id"])
             if appointment and appointment.status != AppointmentStatus.cancelled:
