@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth.deps import require_roles, require_staff
 from backend.app.database import get_db
 from backend.app.models.models import AgentTask, Approval, AuditLog, HospitalEvent, Patient, Staff
-from backend.app.swarm import approvals, bus, registry
+from backend.app.swarm import approvals, bus, evaluation, registry
 
 router = APIRouter(prefix="/swarm", tags=["Agent swarm"], dependencies=[Depends(require_staff)])
 
@@ -67,6 +67,11 @@ def decide(approval_id: int, approve: bool, claims: dict = Depends(require_roles
     if row is None:
         raise HTTPException(status_code=404, detail="Request not found.")
     return _approval(row, {})
+
+
+@router.get("/eval")
+def safety_score():
+    return evaluation.run()
 
 
 @router.get("/audit")

@@ -20,7 +20,7 @@ from backend.app.safety.escalation import escalate_emergency
 from backend.app.safety.output_guard import SAFE_PRE_VISIT, is_safe_patient_text
 from backend.app.scheduling import slots
 from backend.app.scheduling.when import parse_when
-from backend.app.swarm import approvals, registry, tools
+from backend.app.swarm import approvals, audit, registry, tools
 
 logger = logging.getLogger(__name__)
 
@@ -368,6 +368,10 @@ def _handle(db: Session, patient_id: int, message: str, message_id: str, red_fla
     if not result["escalated"] and not is_safe_patient_text(result.get("message") or ""):
         logger.warning("Chat reply failed the output guard; using fixed wording.")
         result["message"] = STAFF_WILL_HELP
+
+    for hop in turn.handoffs:  # the trace staff can read afterwards
+        audit.record(db, hop["to"], "handoff", f"patient {patient_id}",
+                     f"{hop['from']} → {hop['to']}: {hop['reason']}")
 
     if message_id:
         turn.state["last"] = {"id": message_id, "reply": result}

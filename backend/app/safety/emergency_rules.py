@@ -66,6 +66,11 @@ RED_FLAG_COMBOS: tuple = (
         ("many", "much"),
         ("pill*", "tablet*", "capsule*", "medicine*", "medication*"),
     )),
+    ("poisoning or overdose", (
+        ("took", "taken", "swallowed", "ate", "eaten"),
+        ("whole", "entire", "bottle", "handful", "strip", "lot", "lots", "bunch"),
+        ("pill*", "tablet*", "capsule*"),
+    )),
 )
 
 # How far apart (in words) the words of a combo may be.

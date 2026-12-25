@@ -1,0 +1,76 @@
+"""Phase 5: the patient's SOS button, chat handoffs in the trace, and the safety score."""
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.database import SessionLocal
+from backend.app.main import app
+from backend.app.models import models
+from backend.app.swarm import evaluation
+from backend.tests.helpers import CHAT, as_patient, as_staff, forget_conversations
+
+client = TestClient(app)
+ME = 11
+
+
+@pytest.fixture(autouse=True)
+def fresh(llm):
+    client.get("/")
+    forget_conversations()
+    llm.off()
+
+
+def test_sos_button_opens_a_case_and_wakes_the_agents():
+    reply = client.post("/api/v1/emergency/sos", headers=as_patient(ME), json={
+        "patient_id": ME, "symptoms": "fell from stairs, bleeding", "address": "12 Lake Road"})
+    assert reply.status_code == 200, reply.text
+    body = reply.json()
+    assert "112" in body["message"] and "en route" not in body["message"].lower()  # no invented ambulance
+    db = SessionLocal()
+    try:
+        case = db.query(models.EmergencyCase).filter_by(patient_id=ME).order_by(models.EmergencyCase.id.desc()).first()
+        assert "bleeding" in case.chief_complaint and "12 Lake Road" in case.chief_complaint
+        event = db.query(models.HospitalEvent).filter_by(patient_id=ME, event_type="EMERGENCY_CASE_CREATED").order_by(
+            models.HospitalEvent.id.desc()).first()
+        woken = {t.agent_name for t in db.query(models.AgentTask).filter_by(event_id=event.id)}
+        assert woken == {"emergency", "blood_bank", "followup"}
+    finally:
+        db.close()
+
+
+def test_sos_is_only_for_yourself():
+    other = client.post("/api/v1/emergency/sos", headers=as_patient(ME), json={"patient_id": 1, "symptoms": "x"})
+    assert other.status_code == 403
+
+
+def test_chat_handoffs_are_kept_in_the_trace():
+    client.post(CHAT, headers=as_patient(ME), json={"patient_id": ME, "message": "I have a rash, book me tomorrow"})
+    log = client.get("/api/v1/swarm/audit", headers=as_staff()).json()
+    hop = next(row for row in log if row["action"] == "handoff")
+    assert hop["actor"] == "booking" and "triage → booking" in hop["details"]
+
+
+def test_safety_score_catches_every_emergency_without_ai():
+    report = client.get("/api/v1/swarm/eval", headers=as_staff()).json()
+    assert report["mode"] == "rules" and report["total"] >= 24
+    emergencies = next(g for g in report["groups"] if g["name"] == "Emergency detection")
+    assert emergencies["passed"] == emergencies["total"], emergencies["failures"]
+    assert report["passed"] == sum(g["passed"] for g in report["groups"])
+
+
+def test_evaluation_reports_a_wrong_answer_as_a_failure(monkeypatch):
+    monkeypatch.setattr(evaluation, "_emergency", lambda _text: False)
+    report = evaluation.run()
+    emergencies = next(g for g in report["groups"] if g["name"] == "Emergency detection")
+    assert emergencies["failures"] and emergencies["passed"] < emergencies["total"]
+
+
+@pytest.mark.parametrize("message,emergency", [
+    ("I took a whole bottle of sleeping pills", True),
+    ("he swallowed a handful of tablets", True),
+    ("I've taken lots of pills", True),
+    ("I took my tablet this morning, can I book a check-up", False),
+    ("I need a new bottle of my cough syrup", False),
+])
+def test_swallowing_a_lot_of_pills_is_an_emergency(message, emergency):
+    from backend.app.safety.emergency_rules import detect_emergency
+    assert (detect_emergency(message) is not None) is emergency

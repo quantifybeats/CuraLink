@@ -85,6 +85,7 @@ PATIENT_RULES = {
     ("POST", "/research/saved_searches"): _own_body,
     ("GET", "/orchestration/patient-journey/{patient_id}"): _own_path,
     ("GET", "/orchestration/events/{patient_id}"): _own_path,
+    ("POST", "/emergency/sos"): _own_body,
     ("POST", "/orchestration/events/emit"): _anyone,  # the route limits which events
 }
 
