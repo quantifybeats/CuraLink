@@ -58,7 +58,7 @@ export default function BloodBankDashboard({ user, onLogout, onNavigate }) {
         </div>
         
         <div className="flex items-center gap-4">
-          <NotificationBell userType="staff" userId={1} />
+          <NotificationBell userType="staff" />
           <div className="hidden md:block text-right">
             <span className="text-xs font-black block text-brand-text">{user?.name || "Dr. Admin"}</span>
             <span className="text-[9px] text-red-400 font-bold block uppercase tracking-wider">Blood Bank Manager</span>

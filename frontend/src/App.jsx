@@ -122,6 +122,7 @@ function App() {
     setStaffData(null);
     setUserRole('patient');
     setCurrentPage('patient');
+    localStorage.removeItem('curalink_token');
     localStorage.removeItem('curalink_isLoggedIn');
     localStorage.removeItem('curalink_sessionType');
     localStorage.removeItem('curalink_patientData');

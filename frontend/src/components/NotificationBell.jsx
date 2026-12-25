@@ -1,7 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Check, Info } from 'lucide-react';
 
-export default function NotificationBell({ userType, userId }) {
+// Staff see their own alerts: the id comes from who is signed in, never from the page.
+const signedInStaffId = () => {
+  try {
+    return JSON.parse(localStorage.getItem('curalink_staffData'))?.id;
+  } catch {
+    return undefined;
+  }
+};
+
+export default function NotificationBell({ userType, userId: givenId }) {
+  const userId = userType === 'staff' ? signedInStaffId() : givenId;
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);

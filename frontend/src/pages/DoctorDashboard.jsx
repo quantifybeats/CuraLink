@@ -186,7 +186,7 @@ export default function DoctorDashboard({ user, onLogout, onNavigate }) {
               <Network className="w-3.5 h-3.5" /> Research Network
             </button>
           </div>
-          <NotificationBell userType="staff" userId={1} />
+          <NotificationBell userType="staff" />
           <div className="hidden md:block text-right">
             <span className="text-xs font-black block text-brand-text">{user?.name || "Dr. Richard"}</span>
             <span className="text-[9px] text-brand-muted font-bold block uppercase tracking-wider">Department of General Medicine</span>

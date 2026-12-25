@@ -40,7 +40,7 @@ export default function MaternityDashboard({ user, onLogout, onNavigate }) {
         </div>
         
         <div className="flex items-center gap-4">
-          <NotificationBell userType="staff" userId={1} />
+          <NotificationBell userType="staff" />
           <div className="hidden md:block text-right">
             <span className="text-xs font-black block text-brand-text">{user?.name || "Dr. Olivia"}</span>
             <span className="text-[9px] text-purple-400 font-bold block uppercase tracking-wider">Head Obstetrician</span>

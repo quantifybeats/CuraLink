@@ -134,7 +134,7 @@ export default function NurseDashboard({ user, onLogout, onNavigate }) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <NotificationBell userType="staff" userId={2} />
+          <NotificationBell userType="staff" />
           <div className="hidden md:block text-right">
             <span className="text-xs font-black block text-brand-text">{user?.name || "Nurse Emily"}</span>
             <span className="text-[9px] text-brand-muted font-bold block uppercase tracking-wider">Lobby Intake & Triage coordinator</span>

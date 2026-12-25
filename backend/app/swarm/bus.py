@@ -92,9 +92,14 @@ def retry_unfinished(db: Session) -> None:
         | ((AgentTask.status == "failed") & (AgentTask.attempts < MAX_ATTEMPTS))
         | ((AgentTask.status == "running") & (AgentTask.started_at < stale) & (AgentTask.attempts < MAX_ATTEMPTS))
     ).limit(10).all()
+    seen = [(task.id, task.status, task.attempts) for task in tasks]
     ids = []
-    for task in tasks:
-        task.status = "queued"
-        ids.append(task.id)
+    for task_id, status, attempts in seen:
+        # Only if nothing changed since it was read: another screen may have just run it.
+        claimed = db.query(AgentTask).filter(
+            AgentTask.id == task_id, AgentTask.status == status, AgentTask.attempts == attempts
+        ).update({"status": "queued"}, synchronize_session=False)
+        if claimed:
+            ids.append(task_id)
     db.commit()
     run(ids)

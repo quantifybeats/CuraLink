@@ -54,7 +54,7 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
           <div className="text-right mr-2 hidden md:block">
              <div className="text-xl font-mono font-black text-red-500">{currentTime.toLocaleTimeString()}</div>
           </div>
-          <NotificationBell userType="staff" userId={1} />
+          <NotificationBell userType="staff" />
           <div className="hidden md:block text-right">
             <span className="text-xs font-black block text-white">{user?.name || "Dr. Sarah"}</span>
             <span className="text-[9px] text-red-400 font-bold block uppercase tracking-wider">Trauma Director</span>
