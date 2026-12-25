@@ -19,6 +19,7 @@ PUBLIC = {
     ("GET", "/research/trials"), ("GET", "/research/papers"),
     ("POST", "/appointments/patients"),    # signing up
     ("POST", "/appointments/book-agent"),  # checks the caller itself: emergency words are answered to anyone
+    ("POST", "/emergency/sos"),            # checks the caller itself: always says which number to call
 }
 # Routes that cost a model call, and the field holding the patient's words.
 AI_ROUTES = {
@@ -85,7 +86,6 @@ PATIENT_RULES = {
     ("POST", "/research/saved_searches"): _own_body,
     ("GET", "/orchestration/patient-journey/{patient_id}"): _own_path,
     ("GET", "/orchestration/events/{patient_id}"): _own_path,
-    ("POST", "/emergency/sos"): _own_body,
     ("POST", "/orchestration/events/emit"): _anyone,  # the route limits which events
 }
 

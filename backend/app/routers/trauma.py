@@ -24,6 +24,14 @@ def release_bay(bay_id: int, claims: dict = Depends(require_staff), db: Session 
     if not bay:
         raise HTTPException(status_code=404, detail="Bay not found.")
     bay.status, bay.patient_name, bay.team_lead, bay.time_in_bay = "Available", None, None, None
+    # The patient has left, so their emergency is over: close it and lower the flag.
+    cases = models.EmergencyCase
+    for case in db.query(cases).filter(cases.assigned_bed == bay.bed_name, cases.status == "active").all():
+        case.status = "stabilized"
+        if case.patient_id:
+            db.query(cases).filter(cases.patient_id == case.patient_id, cases.status == "active").update(
+                {"status": "stabilized"})
+            db.query(models.PatientJourney).filter_by(patient_id=case.patient_id).update({"emergency_status": False})
     db.commit()
     audit.record(db, audit.person(db, claims), "release_bay", bay.bed_name)
     db.refresh(bay)

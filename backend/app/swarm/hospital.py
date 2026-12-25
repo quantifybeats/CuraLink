@@ -1,12 +1,13 @@
 """Layer 2: what each hospital agent does. Plain rules, so the swarm works with AI off.
 Every change goes through tools.run_tool, which checks the agent's list and audits it."""
+import datetime
 import json
 import re
 
 from sqlalchemy.orm import Session
 
 from backend.app.models.models import (
-    AgentTask, Appointment, DiagnosticRequest, EmergencyCase, Patient, PatientJourney, Prescription,
+    AgentTask, Appointment, Approval, DiagnosticRequest, EmergencyCase, Patient, PatientJourney, Prescription,
 )
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER
 from backend.app.swarm import tools
@@ -18,6 +19,19 @@ _BLOOD_LOSS = re.compile(
 
 def shows_blood_loss(complaint: str) -> bool:
     return _BLOOD_LOSS.search(complaint or "") is not None
+
+OPEN_CASE_LASTS = datetime.timedelta(hours=4)    # a repeat message within this joins the same case
+EMERGENCY_PATIENT_FOR = datetime.timedelta(hours=24)
+
+
+def open_case(db: Session, patient_id: int, within: datetime.timedelta = OPEN_CASE_LASTS):
+    """The patient's emergency case that is still running, or None."""
+    return db.query(EmergencyCase).filter(
+        EmergencyCase.patient_id == patient_id, EmergencyCase.status == "active",
+        EmergencyCase.created_at > datetime.datetime.utcnow() - within,
+    ).order_by(EmergencyCase.id.desc()).first()
+
+
 EMERGENCY_UNITS = 2
 DRILL_PREFIX, DRILL_PATIENT = "Drill:", "Drill Patient"
 UNIVERSAL_GROUP = "O-"  # the group given when the patient's own is unknown
@@ -63,7 +77,9 @@ def emergency(ctx: Context) -> str:
     case = ctx.case()
     bay = None
     if not (case and case.assigned_bed):
-        bay = ctx.use("assign_bay", patient_name=DRILL_PATIENT if ctx.is_drill() else ctx.patient_name.title())
+        drill = ctx.is_drill()  # a drill takes only a free bay, and gives it up to a real patient
+        bay = ctx.use("assign_bay", patient_name=DRILL_PATIENT if drill else ctx.patient_name.title(),
+                      may_bump=None if drill else DRILL_PATIENT)
     if bay and case:
         case.assigned_bed = bay.bed_name
         ctx.db.commit()
@@ -88,11 +104,18 @@ def blood_bank(ctx: Context) -> str:
     units = stock.units_available if stock else 0
     if not shows_blood_loss(complaint):
         return f"{UNIVERSAL_GROUP} stock is {units} units. No sign of blood loss, so nothing was held."
+    case_id = ctx.data.get("case_id")
+    asked = ctx.db.query(Approval).filter(Approval.kind == "reserve_blood", Approval.status != "rejected",
+                                          Approval.patient_id == ctx.data.get("patient_id"))
+    for earlier in asked.order_by(Approval.id):  # a retry or a second message must not ask twice
+        if case_id is not None and json.loads(earlier.payload or "{}").get("case_id") == case_id:
+            ctx.waiting = earlier.task_id == ctx.task.id and earlier.status == "pending"
+            return f"{earlier.summary}: already asked ({earlier.status})."
     drill = ctx.is_drill()
     summary = (f"{DRILL_PREFIX + ' ' if drill else ''}Hold {EMERGENCY_UNITS} units of {UNIVERSAL_GROUP} "
                f"for {ctx.patient_name} ({units} in stock)")
     ctx.use("request_approval", kind="reserve_blood", summary=summary,
-            payload={"blood_group": UNIVERSAL_GROUP, "units": EMERGENCY_UNITS, "drill": drill},
+            payload={"blood_group": UNIVERSAL_GROUP, "units": EMERGENCY_UNITS, "drill": drill, "case_id": case_id},
             patient_id=ctx.data.get("patient_id"), task_id=ctx.task.id)
     ctx.waiting = True
     return f"{summary}: waiting for staff approval."
@@ -103,7 +126,8 @@ def lab(ctx: Context) -> str:
     if not request:
         return "No test request found."
     journey = ctx.db.query(PatientJourney).filter_by(patient_id=request.patient_id).first()
-    if not (journey and journey.emergency_status):
+    if not (journey and journey.emergency_status
+            and open_case(ctx.db, request.patient_id, within=EMERGENCY_PATIENT_FOR)):
         return f"{request.test_name} queued at {request.priority or 'routine'} priority."
     ctx.use("prioritise_test", request_id=request.id, priority="urgent")
     ctx.use("notify_staff", roles=["lab_tech", "doctor"],

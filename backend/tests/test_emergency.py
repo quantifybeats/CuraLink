@@ -14,8 +14,15 @@ from backend.app.models.models import Appointment, EmergencyCase, HospitalEvent,
 from backend.app.safety import escalation
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER, EmergencyMatch, detect_emergency
 from backend.app.safety.escalation import EMERGENCY_MESSAGE, escalate_emergency
+from backend.tests.helpers import close_open_cases
 
 client = TestClient(app, headers=as_staff())
+
+
+@pytest.fixture(autouse=True)
+def _no_running_emergencies():
+    client.get("/")
+    close_open_cases()
 
 
 def _counts():

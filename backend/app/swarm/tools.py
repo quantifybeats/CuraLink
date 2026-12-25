@@ -34,12 +34,22 @@ def queue_status(db, *, patient_id):
     ).first()
 
 
-def assign_bay(db, *, patient_name):
-    bay = db.query(ResuscitationBay).filter(ResuscitationBay.status == "Available").order_by(ResuscitationBay.id).first()
-    if bay:
-        bay.status, bay.patient_name, bay.time_in_bay = "Reserved", patient_name[:100], "0 mins"
-        db.commit()
-    return bay
+def assign_bay(db, *, patient_name, may_bump=None):
+    """Claim a free bay; failing that, one held by may_bump (the drill patient). The update only
+    succeeds while the bay is still as it was read, so two claims at once never share one."""
+    wanted = [("Available", None)] + ([("Reserved", may_bump)] if may_bump else [])
+    for status, holder in wanted:
+        still = [ResuscitationBay.status == status] + ([ResuscitationBay.patient_name == holder] if holder else [])
+        for (bay_id,) in db.query(ResuscitationBay.id).filter(*still).order_by(ResuscitationBay.id).all():
+            claimed = db.query(ResuscitationBay).filter(ResuscitationBay.id == bay_id, *still).update(
+                {"status": "Reserved", "patient_name": patient_name[:100], "time_in_bay": "0 mins"},
+                synchronize_session=False)
+            db.commit()
+            if claimed:
+                bay = db.get(ResuscitationBay, bay_id)
+                db.refresh(bay)
+                return bay
+    return None
 
 
 def notify_staff(db, *, roles, message):

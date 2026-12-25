@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from backend.app.models.models import EmergencyCase, Patient, PatientJourney, TraumaQueue
 from backend.app.orchestration.orchestrator import HospitalOrchestrator
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER
+from backend.app.swarm import tools
+from backend.app.swarm.hospital import open_case, shows_blood_loss
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +21,38 @@ EMERGENCY_MESSAGE_NO_ALERT = f"{_CALL_NOW} {_NOT_BOOKED}"
 MAX_COMPLAINT_LENGTH = 2000
 
 
+def _emit(db: Session, patient_id, case_id: int, details: str) -> None:
+    HospitalOrchestrator(db).emit_event("EMERGENCY_CASE_CREATED", patient_id=patient_id,
+                                        agent_name="emergency_rules", details=details,
+                                        context={"case_id": case_id})
+
+
+def _add_to_case(db: Session, case: EmergencyCase, patient: Patient, message: str) -> None:
+    """A patient who already has a running case sent more. It must not take a second bay."""
+    had_blood_loss = shows_blood_loss(case.chief_complaint)
+    case.chief_complaint = f"{message}\n{case.chief_complaint}"[:MAX_COMPLAINT_LENGTH]
+    name = f"{patient.first_name} {patient.last_name}"
+    row = db.query(TraumaQueue).filter(TraumaQueue.patient_name == name[:100]).order_by(TraumaQueue.id.desc()).first()
+    if row:
+        row.complaint = f"{message} | {row.complaint}"[:200]
+    db.commit()
+    tools.notify_staff(db, roles=["trauma", "nurse"],
+                       message=f"{name} sent another emergency message. Check emergency case #{case.id}.")
+    # Wake the agents again only if there is something new for them to do.
+    if not case.assigned_bed or (shows_blood_loss(message) and not had_blood_loss):
+        _emit(db, patient.id, case.id, f"More from a patient with an open emergency. Case #{case.id}.")
+
+
 def escalate_emergency(db: Session, patient_id: Optional[int], message: str, category: str) -> dict:
     """Open an emergency case, flag the patient's journey, tell the patient to call. Never books."""
     try:
         patient = db.query(Patient).filter(Patient.id == patient_id).first() if patient_id else None
         known_patient_id = patient.id if patient else None
+
+        running = open_case(db, known_patient_id) if known_patient_id else None
+        if running:
+            _add_to_case(db, running, patient, (message or "")[:MAX_COMPLAINT_LENGTH])
+            return {"success": True, "escalated": True, "message": EMERGENCY_MESSAGE}
 
         case = EmergencyCase(
             patient_id=known_patient_id,
@@ -43,13 +72,8 @@ def escalate_emergency(db: Session, patient_id: Optional[int], message: str, cat
         db.refresh(case)
 
         # The patient's own words stay in the case record; the event log gets a neutral line.
-        HospitalOrchestrator(db).emit_event(
-            "EMERGENCY_CASE_CREATED",
-            patient_id=known_patient_id,
-            agent_name="emergency_rules",
-            details=f"Chat message flagged as a possible emergency ({category}). Emergency case #{case.id} opened.",
-            context={"case_id": case.id},
-        )
+        _emit(db, known_patient_id, case.id,
+              f"Chat message flagged as a possible emergency ({category}). Emergency case #{case.id} opened.")
 
         if known_patient_id:
             journey = db.query(PatientJourney).filter_by(patient_id=known_patient_id).first()

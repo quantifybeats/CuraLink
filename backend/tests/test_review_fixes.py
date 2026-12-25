@@ -16,8 +16,15 @@ from backend.app.safety.emergency_rules import detect_emergency
 from backend.app.safety.escalation import escalate_emergency
 from backend.app.safety.output_guard import SAFE_PRE_VISIT, is_safe_patient_text
 from backend.tests.helpers import book, forget_conversations
+from backend.tests.helpers import close_open_cases
 
 client = TestClient(app, headers=as_staff())
+
+
+@pytest.fixture(autouse=True)
+def _no_running_emergencies():
+    client.get("/")
+    close_open_cases()
 A = "/api/v1/appointments"
 
 

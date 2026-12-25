@@ -48,3 +48,14 @@ def as_staff(role="admin") -> dict:
 
 def as_patient(patient_id) -> dict:
     return token(patient_id, "patient", "patient")
+
+
+def close_open_cases():
+    """A patient with a running emergency case gets no second one, so start a test with none."""
+    from backend.app.models.models import EmergencyCase
+    db = SessionLocal()
+    try:
+        db.query(EmergencyCase).filter_by(status="active").update({"status": "stabilized"})
+        db.commit()
+    finally:
+        db.close()
