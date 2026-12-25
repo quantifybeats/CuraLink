@@ -118,3 +118,9 @@ def test_approving_a_drill_does_not_use_real_blood():
         assert "Drill" in task["details"]
     finally:
         db.close()
+
+
+def test_the_trace_names_the_person_not_their_record_number():
+    client.post("/api/v1/swarm/drill", headers=as_staff("nurse"))
+    row = next(r for r in client.get("/api/v1/swarm/audit", headers=as_staff()).json() if r["action"] == "drill")
+    assert not any(ch.isdigit() for ch in row["actor"]), row["actor"]

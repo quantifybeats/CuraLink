@@ -226,7 +226,7 @@ export default function SwarmView({ role, onClose }) {
                 <p className="swarm-muted mt-1">{agent.skills}</p>
                 {agent.tools.length > 0 && <p className="swarm-muted mt-2 font-mono">{agent.tools.join(', ')}</p>}
                 {agent.hands_off_to.length > 0 && <p className="swarm-muted mt-2">Hands off to {agent.hands_off_to.join(', ')}</p>}
-                {agent.listens_to.length > 0 && <p className="swarm-muted mt-2 capitalize">Wakes on {agent.listens_to.map(readable).join(', ')}</p>}
+                {agent.listens_to.length > 0 && <p className="swarm-muted mt-2">Wakes on {agent.listens_to.map(readable).join(', ')}</p>}
               </div>
             ))}
           </div>

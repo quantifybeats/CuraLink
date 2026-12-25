@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from backend.app.auth.deps import require_roles, require_staff
 from backend.app.database import get_db
 from backend.app.models.models import (
-    AgentTask, Approval, AuditLog, EmergencyCase, HospitalEvent, Patient, ResuscitationBay, Staff,
+    AgentTask, Approval, AuditLog, EmergencyCase, HospitalEvent, Patient, ResuscitationBay,
 )
 from backend.app.orchestration.orchestrator import HospitalOrchestrator
 from backend.app.swarm import approvals, audit, bus, evaluation, registry
@@ -62,8 +62,7 @@ def approvals_queue(db: Session = Depends(get_db)):
 @router.post("/approvals/{approval_id}")
 def decide(approval_id: int, approve: bool, claims: dict = Depends(require_roles(*APPROVERS)),
            db: Session = Depends(get_db)):
-    staff = db.get(Staff, int(claims["sub"]))
-    who = f"{staff.first_name} {staff.last_name}" if staff else claims["role"]
+    who = audit.person(db, claims)
     try:
         row = approvals.decide(db, approval_id, approve, who)
     except ValueError as error:
@@ -83,7 +82,7 @@ def drill(claims: dict = Depends(require_staff), db: Session = Depends(get_db)):
     db.add(case)
     db.commit()
     db.refresh(case)
-    audit.record(db, f"{claims['role']} {claims['sub']}", "drill", f"EmergencyCase {case.id}")
+    audit.record(db, audit.person(db, claims), "drill", f"EmergencyCase {case.id}")
     HospitalOrchestrator(db).emit_event("EMERGENCY_CASE_CREATED", details="Practice drill started",
                                         context={"case_id": case.id})
     return {"case_id": case.id}

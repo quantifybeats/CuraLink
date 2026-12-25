@@ -25,7 +25,7 @@ def release_bay(bay_id: int, claims: dict = Depends(require_staff), db: Session 
         raise HTTPException(status_code=404, detail="Bay not found.")
     bay.status, bay.patient_name, bay.team_lead, bay.time_in_bay = "Available", None, None, None
     db.commit()
-    audit.record(db, f"{claims['role']} {claims['sub']}", "release_bay", bay.bed_name)
+    audit.record(db, audit.person(db, claims), "release_bay", bay.bed_name)
     db.refresh(bay)
     return bay
 
