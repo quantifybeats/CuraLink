@@ -1,6 +1,6 @@
 import datetime
 import enum
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Numeric, Enum
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Numeric, Enum, Index, text
 from sqlalchemy.orm import relationship
 from backend.app.database import Base
 
@@ -115,6 +115,12 @@ class Appointment(Base):
     department = relationship("HospitalDepartment", back_populates="appointments")
     queue_status = relationship("QueueStatus", back_populates="appointment", uselist=False)
     notifications = relationship("Notification", back_populates="appointment")
+
+    # The database itself refuses a double booking; a cancelled visit frees its time.
+    __table_args__ = (
+        Index("uq_doctor_time", "doctor_id", "start_time", unique=True,
+              sqlite_where=text("status != 'cancelled'"), postgresql_where=text("status != 'cancelled'")),
+    )
 
 class Staff(Base):
     __tablename__ = "staff"
@@ -414,4 +420,55 @@ class MaternityPatient(Base):
     edd = Column(String(50))
     room = Column(String(50))
     fhr = Column(String(50))
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+# --- Agent swarm ---
+
+class ChatSession(Base):
+    """What the chat swarm remembers between messages (servers keep nothing in memory)."""
+    __tablename__ = "chat_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    patient_id = Column(Integer, ForeignKey("patients.id", ondelete="CASCADE"), unique=True, nullable=False)
+    active_agent = Column(String(50), default="triage")
+    state = Column(Text, default="{}")
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+class AgentTask(Base):
+    """One agent's work for one event. The unique pair means each event is handled exactly once."""
+    __tablename__ = "agent_tasks"
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(Integer, ForeignKey("hospital_events.id", ondelete="CASCADE"), nullable=False, index=True)
+    agent_name = Column(String(50), nullable=False)
+    status = Column(String(30), default="queued", index=True)  # queued, running, waiting_approval, done, failed
+    depth = Column(Integer, default=0)
+    attempts = Column(Integer, default=0)
+    context = Column(Text)   # JSON given to the agent
+    result = Column(Text)    # plain sentence: what the agent did
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    started_at = Column(DateTime)
+    finished_at = Column(DateTime)
+
+    __table_args__ = (Index("uq_task_event_agent", "event_id", "agent_name", unique=True),)
+
+class Approval(Base):
+    """A risky step an agent wants a person to allow."""
+    __tablename__ = "approvals"
+    id = Column(Integer, primary_key=True, index=True)
+    kind = Column(String(50), nullable=False)
+    patient_id = Column(Integer, ForeignKey("patients.id", ondelete="CASCADE"), nullable=True)
+    task_id = Column(Integer, ForeignKey("agent_tasks.id", ondelete="CASCADE"), nullable=True)
+    summary = Column(String(300), nullable=False)
+    payload = Column(Text)
+    status = Column(String(20), default="pending", index=True)  # pending, approved, rejected
+    decided_by = Column(String(150))
+    decided_at = Column(DateTime)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    id = Column(Integer, primary_key=True, index=True)
+    actor = Column(String(150), nullable=False)
+    action = Column(String(80), nullable=False, index=True)
+    target = Column(String(200))
+    details = Column(String(500))
     created_at = Column(DateTime, default=datetime.datetime.utcnow)

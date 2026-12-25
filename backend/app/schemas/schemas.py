@@ -1,6 +1,6 @@
 import datetime
 from typing import Optional, List
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, Field, EmailStr, field_validator
 from backend.app.models.models import AppointmentStatus, NotificationType, NotificationCategory, StaffRole, PatientJourneyStatus
 
 # Department schemas
@@ -86,6 +86,7 @@ MAX_CHAT_MESSAGE_LENGTH = 2000
 class AgentBookingRequest(BaseModel):
     patient_id: int
     message: str
+    message_id: Optional[str] = Field(default=None, max_length=64)  # lets a resent message be recognised
 
     @field_validator("message")
     @classmethod
@@ -106,6 +107,10 @@ class AgentBookingResponse(BaseModel):
     message: str
     escalated: bool = False
     ai_mode: str = "live"  # "live" | "fallback": whether an AI provider answered during this reply
+    agent: str = "triage"  # which agent answered
+    handoffs: List[dict] = []  # {from, to, reason}
+    slots: List[dict] = []  # times on offer: {number, doctor_name, specialty, start_time}
+    awaiting: Optional[str] = None  # "confirm" while an answer is needed
 
 # Queue schemas
 class QueueStatusResponse(BaseModel):

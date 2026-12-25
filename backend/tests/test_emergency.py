@@ -3,6 +3,8 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from backend.app.swarm import chat as swarm_chat
+from backend.tests.helpers import book, forget_conversations
 
 from backend.app.agents import appointment_agent, triage_agent
 from backend.app.database import SessionLocal
@@ -95,7 +97,7 @@ def test_escalation_with_unknown_patient_does_not_crash(llm):
 
 def test_llm_emergency_verdict_also_escalates(llm, monkeypatch):
     llm.off()
-    monkeypatch.setattr(appointment_agent, "triage_symptoms", lambda _message: {
+    monkeypatch.setattr(swarm_chat, "triage_symptoms", lambda _message: {
         "triage_category": "emergency", "urgency_score": 10, "target_department": "Cardiology",
         "is_emergency": True, "pre_visit_instructions": "",
     })
@@ -111,7 +113,8 @@ def test_llm_emergency_verdict_also_escalates(llm, monkeypatch):
 
 def test_routine_request_is_not_escalated(llm):
     llm.off()
-    body = _chat("book a dermatologist tomorrow morning").json()
+    forget_conversations()
+    body = book(client, "book a dermatologist tomorrow morning")
     assert body["escalated"] is False
     assert body["appointment_id"] is not None
 

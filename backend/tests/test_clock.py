@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import clock
 from backend.app.main import app
+from backend.tests.helpers import chat, forget_conversations
 
 client = TestClient(app)
 # 20:00 UTC on Friday 1 January is already Saturday 2 January, 01:30, in India.
@@ -34,6 +35,7 @@ def test_unknown_time_zone_falls_back_to_india(frozen, monkeypatch):
 
 def test_tomorrow_means_the_hospitals_tomorrow(frozen, llm):
     llm.off()
-    body = client.post("/api/v1/appointments/book-agent",
-                       json={"patient_id": 1, "message": "book a dermatologist tomorrow morning"}).json()
-    assert body["start_time"].startswith("2027-01-03T09:00")
+    client.get("/")
+    forget_conversations()
+    body = chat(client, "book a dermatologist tomorrow morning")
+    assert body["slots"][0]["start_time"].startswith("2027-01-03T09:00")

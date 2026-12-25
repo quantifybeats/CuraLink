@@ -1,4 +1,5 @@
 """Create and secure the schema, and seed it safely when several servers start at once."""
+import logging
 from contextlib import contextmanager
 
 from sqlalchemy import Enum, text
@@ -6,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from backend.app.database import Base, SessionLocal
 from backend.app.models import models  # noqa: F401  (registers the tables on Base)
+
+logger = logging.getLogger(__name__)
 
 _SETUP_LOCK = 4_201_126  # any fixed number; only has to be the same in every server
 _PUBLIC_API_ROLES = ("anon", "authenticated")  # what Supabase's publishable key logs in as
@@ -55,15 +58,27 @@ def secure_tables(conn) -> None:
             conn.execute(text(f'REVOKE ALL ON TABLE "{name}" FROM "{role}"'))
 
 
+def add_missing_indexes(engine) -> None:
+    """create_all skips new indexes on tables that already exist."""
+    for table in Base.metadata.sorted_tables:
+        for index in table.indexes:
+            try:
+                index.create(bind=engine, checkfirst=True)
+            except Exception as error:  # e.g. old rows already break a unique rule
+                logger.error("Could not create index %s: %s", index.name, type(error).__name__)
+
+
 def init_database(engine) -> None:
     if engine.dialect.name != "postgresql":
         Base.metadata.create_all(bind=engine)
+        add_missing_indexes(engine)
         return
     with engine.begin() as conn:
         _lock(conn)
         add_missing_enum_values(conn, _enum_labels())
         Base.metadata.create_all(bind=conn)
         secure_tables(conn)
+    add_missing_indexes(engine)
 
 
 @contextmanager

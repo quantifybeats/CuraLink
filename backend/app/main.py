@@ -10,6 +10,8 @@ try:
     from backend.app.auth.security import hash_password
     from backend.app.auth.router import router as auth_router
     from backend.app.models.models import HospitalDepartment, Doctor, Patient, Appointment, AppointmentStatus, QueueStatus
+    from backend.app.clock import hospital_now
+    from backend.app.scheduling.slots import sample_times
 
     # Create any missing tables and lock them away from the public API key.
     init_database(engine)
@@ -198,43 +200,26 @@ try:
                 doctors = db.query(Doctor).all()
                 
                 now = datetime.datetime.utcnow()
-                
-                # Create some past appointments
-                for i in range(15):
-                    p = random.choice(patients)
-                    d = random.choice(doctors)
-                    past_days = random.randint(1, 30)
-                    past_time = now - datetime.timedelta(days=past_days, hours=random.randint(1, 8))
-                    
-                    appt = Appointment(
-                        patient_id=p.id,
-                        doctor_id=d.id,
-                        department_id=d.department_id,
-                        start_time=past_time,
-                        end_time=past_time + datetime.timedelta(minutes=30),
-                        status=random.choice([AppointmentStatus.completed, AppointmentStatus.cancelled, AppointmentStatus.no_show]),
-                        chief_complaint=random.choice(["Fever and cough", "Routine eye exam", "Childhood vaccination", "Joint pain", "Chest tightness", "Skin rash"])
-                    )
-                    db.add(appt)
-                    
-                # Create some future scheduled appointments
-                for i in range(20):
-                    p = random.choice(patients)
-                    d = random.choice(doctors)
-                    future_days = random.randint(1, 7)
-                    future = now + datetime.timedelta(days=future_days, hours=random.randint(1, 8))
-                    
-                    appt = Appointment(
-                        patient_id=p.id,
-                        doctor_id=d.id,
-                        department_id=d.department_id,
-                        start_time=future,
-                        end_time=future + datetime.timedelta(minutes=30),
-                        status=AppointmentStatus.scheduled,
-                        chief_complaint=random.choice(["Routine checkup", "Medication refill", "Consultation", "Vaccination"])
-                    )
-                    db.add(appt)
-                    
+                clinic_now = hospital_now()
+                by_id = {d.id: d for d in doctors}
+
+                def seed_visits(day_offsets, count, statuses, complaints):
+                    for doctor_id, start in sample_times(list(by_id), clinic_now, day_offsets, count):
+                        db.add(Appointment(
+                            patient_id=random.choice(patients).id,
+                            doctor_id=doctor_id,
+                            department_id=by_id[doctor_id].department_id,
+                            start_time=start,
+                            end_time=start + datetime.timedelta(minutes=30),
+                            status=random.choice(statuses),
+                            chief_complaint=random.choice(complaints),
+                        ))
+
+                seed_visits(range(-30, 0), 15,
+                            [AppointmentStatus.completed, AppointmentStatus.cancelled, AppointmentStatus.no_show],
+                            ["Fever and cough", "Routine eye exam", "Childhood vaccination", "Joint pain", "Chest tightness", "Skin rash"])
+                seed_visits(range(1, 8), 20, [AppointmentStatus.scheduled],
+                            ["Routine checkup", "Medication refill", "Consultation", "Vaccination"])
                 from backend.app.models.models import Notification, NotificationType, NotificationCategory, PostRecoveryTask, PostRecoveryTaskType, ClinicalTrial, ResearchPaper, SavedSearch
                 # Postgres enforces foreign keys, so use real ids rather than assuming 1, 2, 3.
                 first_patient = db.query(Patient).order_by(Patient.id).first().id

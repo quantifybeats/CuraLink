@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 
 from backend.app.agents import llm_client
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER, EmergencyMatch, detect_emergency
@@ -51,7 +52,8 @@ def rule_based_triage(message: str) -> dict:
     msg_lower = message.lower()
 
     def has(*words: str) -> bool:
-        return any(word in msg_lower for word in words)
+        # Start of a word only: "son" must not match "reason", nor "kid" match "kidney".
+        return any(re.search(r"\b" + word + (r"\b" if word in ("son", "kid") else ""), msg_lower) for word in words)
 
     if has("heart", "cardio", "chest", "palpitation"):
         return _result("urgent", 6, "Cardiology", "Bring any previous heart reports and your current medication list.")
@@ -106,6 +108,18 @@ def _parse_llm_triage(text: str) -> dict:
     return _result(category, score, department, SAFE_PRE_VISIT)
 
 
+_RANK = {"routine": 0, "urgent": 1, "emergency": 2}
+
+
+def _second_opinion(rules: dict, model: dict) -> dict:
+    """When the rules and the model disagree on urgency, the higher one wins and a nurse reviews."""
+    if _RANK[rules["triage_category"]] == _RANK[model["triage_category"]]:
+        return model
+    higher = max(rules, model, key=lambda r: _RANK[r["triage_category"]])
+    return {**higher, "pre_visit_instructions": higher["pre_visit_instructions"] if higher["is_emergency"] else SAFE_PRE_VISIT,
+            "needs_review": True}
+
+
 def triage_symptoms(message: str) -> dict:
     # Red flags are decided in code and never wait for, or depend on, a model.
     match = detect_emergency(message)
@@ -117,7 +131,7 @@ def triage_symptoms(message: str) -> dict:
 
     try:
         text = llm_client.generate_llm_content(SYSTEM_PROMPT, f"Symptoms complaint: {message}")
-        return _parse_llm_triage(text)
+        return _second_opinion(rule_based_triage(message), _parse_llm_triage(text))
     except Exception as exc:
         # AI down or unreadable reply: fall back to the rules, never to "routine".
         logger.warning("Triage agent fell back to rules: %s", type(exc).__name__)

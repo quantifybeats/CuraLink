@@ -93,7 +93,7 @@ def get_appointments(db: Session = Depends(get_db)):
 
 @router.post("/book-agent", response_model=AgentBookingResponse)
 def book_appointment_agent(payload: AgentBookingRequest, db: Session = Depends(get_db)):
-    result = run_appointment_agent(db, payload.patient_id, payload.message)
+    result = run_appointment_agent(db, payload.patient_id, payload.message, payload.message_id)
     if not result["success"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

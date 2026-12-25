@@ -35,6 +35,19 @@ _PROVIDER_SPECS = (
 _RETRYABLE = (openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError)
 
 
+MAX_CALLS_PER_MESSAGE = 3
+_budget: ContextVar = ContextVar("llm_budget", default=None)
+
+
+def start_budget(calls: int = MAX_CALLS_PER_MESSAGE) -> None:
+    """Limit how many model calls the current chat message may make."""
+    _budget.set([calls])
+
+
+def end_budget() -> None:
+    _budget.set(None)
+
+
 class LLMUnavailable(Exception):
     """No provider is configured, or every configured provider failed."""
 
@@ -123,6 +136,12 @@ def generate_llm_content(system_instruction: str, prompt: str) -> str:
     # patient wait through it again for every later agent step.
     if _degraded.get():
         raise LLMUnavailable("LLM providers already failed during this request.")
+
+    budget = _budget.get()
+    if budget is not None:
+        if budget[0] <= 0:
+            raise LLMUnavailable("This message has used its AI calls.")
+        budget[0] -= 1
 
     secure_system_instruction = system_instruction + MASTER_ANTI_JAILBREAK_PROMPT
 

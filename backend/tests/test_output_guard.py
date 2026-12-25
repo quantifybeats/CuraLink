@@ -2,6 +2,7 @@ import datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from backend.tests.helpers import book, forget_conversations
 
 from backend.app.agents.rescheduling_agent import generate_delay_sms
 from backend.app.main import app
@@ -62,9 +63,8 @@ def _scripted_llm(confirmation, pre_visit="Bring your reports."):
 
 
 def _book(message="I have a mild skin rash, book a dermatologist tomorrow morning"):
-    response = client.post("/api/v1/appointments/book-agent", json={"patient_id": 1, "message": message})
-    assert response.status_code == 200
-    return response.json()
+    forget_conversations()
+    return book(client, message)
 
 
 def test_unsafe_llm_confirmation_is_replaced_by_template(llm):

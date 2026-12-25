@@ -14,6 +14,7 @@ from backend.app.models.models import Appointment, EmergencyCase, HospitalEvent,
 from backend.app.safety.emergency_rules import detect_emergency
 from backend.app.safety.escalation import escalate_emergency
 from backend.app.safety.output_guard import SAFE_PRE_VISIT, is_safe_patient_text
+from backend.tests.helpers import book, forget_conversations
 
 client = TestClient(app)
 A = "/api/v1/appointments"
@@ -88,7 +89,8 @@ def test_c1_chat_escalates_common_phrasings_with_ai_off(llm, message):
 
 def test_c1_symptoms_with_ai_off_are_triaged_not_explained_away(llm):
     llm.off()
-    body = _chat("I have stomach pain and mild fever since yesterday")
+    forget_conversations()
+    body = book(client, "I have stomach pain and mild fever since yesterday")
     assert "cause for alarm" not in body["message"]
     assert body["appointment_id"] is not None
 
@@ -265,7 +267,8 @@ def _booking_llm(confirmation):
 
 def test_i5_confirmation_with_wrong_facts_is_replaced(llm):
     llm.answers(_booking_llm("Your appointment is at 3:00 AM on Sunday with Dr. Nobody."))
-    body = _chat("I have a mild skin rash, book a dermatologist tomorrow morning")
+    forget_conversations()
+    body = book(client, "I have a mild skin rash, book a dermatologist tomorrow morning")
     assert "Dr. Nobody" not in body["message"]
     assert body["doctor_name"] in body["message"]
 
@@ -276,7 +279,8 @@ def test_i5_confirmation_with_right_facts_is_used(llm):
         return f"We look forward to seeing you. {facts['Doctor Name']} will see you on {facts['Appointment Time']}."
 
     llm.answers(_booking_llm(confirmation))
-    body = _chat("I have a mild skin rash, book a dermatologist tomorrow morning")
+    forget_conversations()
+    body = book(client, "I have a mild skin rash, book a dermatologist tomorrow morning")
     assert "We look forward to seeing you." in body["message"]
 
 
