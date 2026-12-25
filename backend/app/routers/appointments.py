@@ -22,11 +22,11 @@ def get_doctors(db: Session = Depends(get_db)):
 
 @router.get("/departments", response_model=List[DepartmentResponse])
 def get_departments(db: Session = Depends(get_db)):
-    return db.query(HospitalDepartment).all()
+    return db.query(HospitalDepartment).order_by(HospitalDepartment.id).all()
 
 @router.get("/patients", response_model=List[PatientResponse])
 def get_patients(db: Session = Depends(get_db)):
-    return db.query(Patient).all()
+    return db.query(Patient).order_by(Patient.id).all()
 
 @router.get("/patients/{patient_id}/history", response_model=List[AppointmentResponse])
 def get_patient_history(patient_id: int, db: Session = Depends(get_db)):

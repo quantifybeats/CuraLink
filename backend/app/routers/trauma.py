@@ -11,11 +11,11 @@ router = APIRouter()
 
 @router.get("/ambulances", response_model=List[schemas.IncomingAmbulanceResponse])
 def get_ambulances(db: Session = Depends(get_db)):
-    return db.query(models.IncomingAmbulance).all()
+    return db.query(models.IncomingAmbulance).order_by(models.IncomingAmbulance.id).all()
 
 @router.get("/bays", response_model=List[schemas.ResuscitationBayResponse])
 def get_bays(db: Session = Depends(get_db)):
-    return db.query(models.ResuscitationBay).all()
+    return db.query(models.ResuscitationBay).order_by(models.ResuscitationBay.id).all()
 
 @router.post("/bays/{bay_id}/release", response_model=schemas.ResuscitationBayResponse)
 def release_bay(bay_id: int, claims: dict = Depends(require_staff), db: Session = Depends(get_db)):
@@ -32,4 +32,4 @@ def release_bay(bay_id: int, claims: dict = Depends(require_staff), db: Session 
 
 @router.get("/queue", response_model=List[schemas.TraumaQueueResponse])
 def get_queue(db: Session = Depends(get_db)):
-    return db.query(models.TraumaQueue).all()
+    return db.query(models.TraumaQueue).order_by(models.TraumaQueue.id).all()

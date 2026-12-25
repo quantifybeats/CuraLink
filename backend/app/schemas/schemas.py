@@ -277,6 +277,7 @@ class DiagnosticRequestResponse(DiagnosticRequestCreate):
     patient_name: Optional[str] = None
     doctor_name: Optional[str] = None
     created_at: datetime.datetime
+    completed_at: Optional[datetime.datetime] = None
 
     class Config:
         from_attributes = True
@@ -285,6 +286,14 @@ class DiagnosticResultCreate(BaseModel):
     request_id: int
     result_value: str
     notes: Optional[str] = None
+
+    @field_validator("result_value")
+    @classmethod
+    def result_not_blank(cls, value: str) -> str:
+        value = value.replace("\x00", "").strip()
+        if not value:
+            raise ValueError("Enter the result value.")
+        return value[:2000]
 
 class DiagnosticResultResponse(DiagnosticResultCreate):
     id: int

@@ -9,4 +9,4 @@ router = APIRouter()
 
 @router.get("/patients", response_model=List[schemas.PediatricPatientResponse])
 def get_patients(db: Session = Depends(get_db)):
-    return db.query(models.PediatricPatient).all()
+    return db.query(models.PediatricPatient).order_by(models.PediatricPatient.id).all()

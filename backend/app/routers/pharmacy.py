@@ -10,7 +10,7 @@ router = APIRouter()
 
 @router.get("/prescriptions", response_model=List[schemas.PrescriptionResponse])
 def get_prescriptions(db: Session = Depends(get_db)):
-    prescriptions = db.query(models.Prescription).all()
+    prescriptions = db.query(models.Prescription).order_by(models.Prescription.id).all()
     results = []
     for req in prescriptions:
         patient = db.query(models.Patient).filter_by(id=req.patient_id).first()

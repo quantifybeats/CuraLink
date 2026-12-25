@@ -9,7 +9,7 @@ router = APIRouter()
 
 @router.get("/inventory", response_model=List[schemas.BloodInventoryResponse])
 def get_inventory(db: Session = Depends(get_db)):
-    return db.query(models.BloodInventory).all()
+    return db.query(models.BloodInventory).order_by(models.BloodInventory.id).all()
 
 @router.put("/inventory/{id}/dispatch", response_model=schemas.BloodInventoryResponse)
 def dispatch_units(id: int, units: int, db: Session = Depends(get_db)):
@@ -28,7 +28,7 @@ def dispatch_units(id: int, units: int, db: Session = Depends(get_db)):
 
 @router.get("/requests", response_model=List[schemas.BloodRequestResponse])
 def get_requests(db: Session = Depends(get_db)):
-    requests = db.query(models.BloodRequest).all()
+    requests = db.query(models.BloodRequest).order_by(models.BloodRequest.id).all()
     results = []
     for req in requests:
         patient = db.query(models.Patient).filter_by(id=req.patient_id).first()

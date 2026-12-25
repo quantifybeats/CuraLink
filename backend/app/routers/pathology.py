@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
 from backend.app.database import get_db
@@ -10,12 +10,15 @@ router = APIRouter()
 
 @router.get("/requests", response_model=List[schemas.DiagnosticRequestResponse])
 def get_requests(db: Session = Depends(get_db)):
-    requests = db.query(models.DiagnosticRequest).all()
+    requests = db.query(models.DiagnosticRequest).order_by(models.DiagnosticRequest.id).all()
+    finished = {row.request_id: row.completed_at
+                for row in db.query(models.DiagnosticResult).order_by(models.DiagnosticResult.id)}
     results = []
     for req in requests:
         patient = db.query(models.Patient).filter_by(id=req.patient_id).first()
         doctor = db.query(models.Doctor).filter_by(id=req.doctor_id).first()
         req_dict = req.__dict__.copy()
+        req_dict['completed_at'] = finished.get(req.id)
         if patient:
             req_dict['patient_name'] = f"{patient.first_name} {patient.last_name}"
         if doctor:
@@ -64,22 +67,35 @@ def update_request_status(id: int, status: str, db: Session = Depends(get_db)):
         return res_dict
     return None
 
+@router.get("/requests/{id}/result", response_model=schemas.DiagnosticResultResponse)
+def get_result(id: int, db: Session = Depends(get_db)):
+    """What was recorded for one test. Staff only (the access policy denies patients)."""
+    result = (db.query(models.DiagnosticResult).filter_by(request_id=id)
+              .order_by(models.DiagnosticResult.id.desc()).first())
+    if not result:
+        raise HTTPException(status_code=404, detail="No result has been recorded for this test.")
+    return result
+
+
 @router.post("/results", response_model=schemas.DiagnosticResultResponse)
 def add_result(res: schemas.DiagnosticResultCreate, db: Session = Depends(get_db)):
+    req = db.query(models.DiagnosticRequest).filter_by(id=res.request_id).with_for_update().first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Test request not found.")
+    if db.query(models.DiagnosticResult).filter_by(request_id=req.id).first():
+        raise HTTPException(status_code=409, detail="A result is already recorded for this test.")
     db_res = models.DiagnosticResult(**res.model_dump())
     db.add(db_res)
-    req = db.query(models.DiagnosticRequest).filter_by(id=res.request_id).first()
-    if req:
-        req.status = "completed"
+    req.status = "completed"
     db.commit()
     db.refresh(db_res)
     # Emit event
-    if req:
-        orchestrator = HospitalOrchestrator(db)
-        orchestrator.emit_event(
-            event_type="DIAGNOSTIC_RESULT_AVAILABLE",
-            patient_id=req.patient_id,
-            details=f"Result available for {req.test_name}",
-            context={"request_id": req.id, "test_name": req.test_name},
-        )
+    orchestrator = HospitalOrchestrator(db)
+    orchestrator.emit_event(
+        event_type="DIAGNOSTIC_RESULT_AVAILABLE",
+        patient_id=req.patient_id,
+        details=f"Result available for {req.test_name}",
+        context={"request_id": req.id, "test_name": req.test_name},
+    )
+    db.refresh(db_res)  # the event commit expired it
     return db_res

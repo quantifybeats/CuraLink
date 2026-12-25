@@ -12,7 +12,7 @@ router = APIRouter()
 
 @router.get("/cases", response_model=List[schemas.EmergencyCaseResponse])
 def get_cases(db: Session = Depends(get_db)):
-    return db.query(models.EmergencyCase).all()
+    return db.query(models.EmergencyCase).order_by(models.EmergencyCase.id).all()
 
 class SosRequest(BaseModel):
     patient_id: int

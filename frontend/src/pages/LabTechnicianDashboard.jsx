@@ -1,9 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { TestTube, FlaskConical, CheckCircle2, Clock, Search, Filter, AlertTriangle } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
+import LabResultDialog from '../components/LabResultDialog';
+
+// The server sends UTC without a zone marker.
+const asDate = (stamp) => new Date(stamp.endsWith('Z') ? stamp : `${stamp}Z`);
 
 export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
   const [labTests, setLabTests] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [open, setOpen] = useState(null); // the test whose result is being entered or read
 
   useEffect(() => {
     const fetchRequests = async () => {
@@ -17,7 +24,8 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
             test: req.test_name,
             urgency: (req.priority || 'routine').toUpperCase(),
             status: req.status === 'requested' ? 'Pending' : req.status === 'processing' ? 'Processing' : 'Completed',
-            time: new Date(req.created_at + (req.created_at.endsWith('Z') ? '' : 'Z')).toLocaleTimeString(),
+            time: asDate(req.created_at).toLocaleTimeString(),
+            completedAt: req.completed_at ? asDate(req.completed_at) : null,
             dept: 'Hospital'
           }));
           setLabTests(formatted);
@@ -32,20 +40,22 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
   }, []);
 
   const handleAction = async (test) => {
+    if (test.status !== 'Pending') {
+      setOpen(test); // a result is only ever what someone types in the form
+      return;
+    }
     try {
-      if (test.status === 'Pending') {
-        await fetch(`/api/v1/pathology/requests/${test.id}/status?status=processing`, { method: 'PUT' });
-      } else if (test.status === 'Processing') {
-        await fetch(`/api/v1/pathology/results`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ request_id: test.id, result_value: 'Completed - Normal', notes: 'Processed by Lab Tech' })
-        });
-      }
+      await fetch(`/api/v1/pathology/requests/${test.id}/status?status=processing`, { method: 'PUT' });
     } catch (err) {
       console.error(err);
     }
   };
+
+  const wanted = search.trim().toLowerCase();
+  const shown = labTests.filter((test) =>
+    (statusFilter === 'All' || test.status === statusFilter) &&
+    (!wanted || `${test.id} ${test.patient} ${test.test}`.toLowerCase().includes(wanted)));
+  const completedToday = labTests.filter((test) => test.completedAt?.toDateString() === new Date().toDateString());
 
   const getStatusColor = (status) => {
     if (status === 'Completed') return 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20';
@@ -55,7 +65,7 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
 
   const getUrgencyColor = (urgency) => {
     if (urgency === 'STAT') return 'text-red-500 bg-red-500/10 border-red-500/20 font-black animate-pulse';
-    if (urgency === 'Urgent') return 'text-amber-500 bg-amber-500/10 border-amber-500/20 font-bold';
+    if (urgency === 'URGENT') return 'text-amber-500 bg-amber-500/10 border-amber-500/20 font-bold';
     return 'text-brand-muted bg-brand-bg border-brand-border';
   };
 
@@ -121,7 +131,7 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
             </div>
             <div>
               <div className="text-[10px] text-emerald-500 font-bold uppercase tracking-wider">Completed Today</div>
-              <div className="text-2xl font-black text-emerald-500 font-mono">{labTests.filter(t => t.status === 'Completed').length}</div>
+              <div className="text-2xl font-black text-emerald-500 font-mono">{completedToday.length}</div>
             </div>
           </div>
         </div>
@@ -132,11 +142,15 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
             <div className="flex gap-2">
               <div className="flex items-center gap-2 px-3 py-1.5 bg-brand-bg border border-brand-border rounded-lg">
                 <Search className="w-3.5 h-3.5 text-brand-muted" />
-                <input type="text" placeholder="Search Patient or ID..." className="bg-transparent text-xs font-semibold focus:outline-none text-brand-text" />
+                <input type="search" aria-label="Search tests" placeholder="Search patient, test or ID..." value={search} onChange={(e) => setSearch(e.target.value)} className="bg-transparent text-xs font-semibold focus:outline-none text-brand-text" />
               </div>
-              <button className="px-3 py-1.5 bg-brand-bg border border-brand-border text-brand-text rounded-lg flex items-center gap-2 text-xs font-bold hover:bg-brand-card transition">
-                <Filter className="w-3.5 h-3.5" /> Filter
-              </button>
+              <label className="px-3 py-1.5 bg-brand-bg border border-brand-border text-brand-text rounded-lg flex items-center gap-2 text-xs font-bold">
+                <Filter className="w-3.5 h-3.5" />
+                <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+                  className="bg-transparent focus:outline-none cursor-pointer">
+                  {['All', 'Pending', 'Processing', 'Completed'].map((name) => <option key={name}>{name}</option>)}
+                </select>
+              </label>
             </div>
           </div>
           
@@ -154,7 +168,10 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
                 </tr>
               </thead>
               <tbody>
-                {labTests.map(test => (
+                {shown.length === 0 && (
+                  <tr><td colSpan={7} className="p-6 text-center text-xs text-brand-muted">{labTests.length ? 'No tests match.' : 'No test requests yet.'}</td></tr>
+                )}
+                {shown.map(test => (
                   <tr key={test.id} className="border-b border-brand-border/40 hover:bg-brand-bg/50 transition-colors">
                     <td className="p-3 text-xs font-black text-brand-text font-mono">{test.id}</td>
                     <td className="p-3">
@@ -175,7 +192,7 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
                     </td>
                     <td className="p-3 text-right">
                       {test.status === 'Completed' ? (
-                        <button className="px-3 py-1 bg-brand-bg border border-brand-border text-brand-muted rounded-md text-[10px] font-bold">View</button>
+                        <button onClick={() => setOpen(test)} className="px-3 py-1 bg-brand-bg border border-brand-border text-brand-muted hover:text-brand-text rounded-md text-[10px] font-bold cursor-pointer">View</button>
                       ) : (
                         <button onClick={() => handleAction(test)} className="px-3 py-1 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500 hover:text-white border border-indigo-500/20 rounded-md text-[10px] font-bold transition cursor-pointer">
                           {test.status === 'Pending' ? 'Start Processing' : 'Enter Results'}
@@ -189,6 +206,7 @@ export default function LabTechnicianDashboard({ user, onLogout, onNavigate }) {
           </div>
         </div>
       </div>
+      {open && <LabResultDialog key={open.id} test={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
