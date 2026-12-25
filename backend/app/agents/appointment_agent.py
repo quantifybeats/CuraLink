@@ -120,7 +120,7 @@ def parse_booking_request(message: str) -> dict:
             "symptoms_summary": message
         }
 
-def generate_booking_confirmation_message(doctor_name: str, specialty: str, formatted_time: str, triage_cat: str, urgency_score: int, recommended_dept: str, pre_visit: str) -> str:
+def generate_booking_confirmation_message(doctor_name: str, specialty: str, formatted_time: str, triage_cat: str, urgency_score: int, recommended_dept: str, pre_visit: str, patient_first_name: str = "") -> str:
     if not api_key:
         triage_info = f"\n\n[AI Triage Rating: {triage_cat.upper()} (Priority Score: {urgency_score}/10)]\n*Recommended Clinic: {recommended_dept}*\n\nPre-visit Care: {pre_visit}"
         return f"MediFlow has booked your appointment with {doctor_name} ({specialty}) for {formatted_time}.{triage_info}"
@@ -138,9 +138,14 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
         system_instruction = (
             "You are the Booking Confirmation Agent for MediFlow AI. Your job is to draft a warm, highly professional "
             "booking confirmation message for the patient, detailing their upcoming appointment, recommended clinic, triage status, "
-            "and pre-visit care instructions. Do not use generic template text. Keep it concise, professional, and clear. Do not include markdown formatting or quotes."
+            "and pre-visit care instructions. Do not use generic template text. Keep it concise, professional, and clear. Do not include markdown formatting or quotes. "
+            "Write only the body of the message: no greeting and no sign-off. Use only the facts provided. "
+            "Never output bracketed placeholders, and do not mention phone numbers or other contact details."
         )
-        return generate_llm_content(system_instruction, prompt)
+        body = generate_llm_content(system_instruction, prompt)
+        # The greeting is added here so the patient's name is not sent to the LLM provider.
+        greeting = f"Dear {patient_first_name}," if patient_first_name else "Hello,"
+        return f"{greeting}\n\n{body}\n\nWarm regards,\nCuraLink"
     except Exception as e:
         print(f"Error generating confirmation message: {e}")
         triage_info = f"\n\n[AI Triage Rating: {triage_cat.upper()} (Priority Score: {urgency_score}/10)]\n*Recommended Clinic: {recommended_dept}*\n\nPre-visit Care: {pre_visit}"
@@ -402,6 +407,7 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
         formatted_time = start_time.strftime("%A, %B %d at %I:%M %p")
         
         # 7. Generate Dynamic AI Booking Confirmation message
+        patient = db.query(Patient).filter(Patient.id == patient_id).first()
         sms_text = generate_booking_confirmation_message(
             doctor_name=doctor_name,
             specialty=selected_doctor.specialty,
@@ -409,7 +415,8 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
             triage_cat=triage_cat,
             urgency_score=urgency_score,
             recommended_dept=recommended_dept,
-            pre_visit=pre_visit
+            pre_visit=pre_visit,
+            patient_first_name=patient.first_name if patient else ""
         )
         
         return {
