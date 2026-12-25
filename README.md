@@ -17,7 +17,7 @@ detection never depends on a model.
 | Patient chat | "I have a rash, book me tomorrow" shows the handoff, three free times as buttons, then a confirmed booking |
 | Patient emergency tab | Alerts the hospital and opens a case; it never claims an ambulance was sent |
 | Staff **Agent swarm** button | Live view of which agents each event woke, approvals, trace, safety score |
-| **Run a drill** | A practice emergency that wakes three agents and pauses one for approval, without using real stock |
+| **Run a drill** | A practice emergency that wakes three agents and pauses one for approval. No real blood is held, and a real emergency takes over the drill's bay |
 
 ## How the swarm works
 
@@ -63,10 +63,11 @@ levels further, so there are no loops.
 | Blood Bank | hospital | emergency case | check stock, ask to hold units |
 | Lab | hospital | test requested | move emergency patients' tests first |
 | Pharmacy | hospital | prescription | create the medication order, tell the patient |
-| Follow-up | hospital | booking, move, result, discharge, emergency | reminders and recovery tasks |
+| Follow-up | hospital | chat booking or move, result, discharge, emergency | reminders and recovery tasks |
 
 An agent can only call the tools in its row; the code refuses anything else
-(`backend/app/swarm/tools.py`), and every change is written to an audit log.
+(`backend/app/swarm/tools.py`). Each change an agent makes, each handoff and each staff
+decision is written to an audit log.
 
 The hospital agents follow fixed rules. A language model is used in the chat, to judge
 urgency and understand the request.
@@ -76,9 +77,12 @@ urgency and understand the request.
 - **Red flags first.** Phrases such as chest pain or an overdose are matched in plain code
   before any model sees the message. A model can raise the urgency, never lower it.
 - **Offer, then confirm.** Nothing is booked until the patient picks a time.
-- **A person approves** holding blood units, and any case where the model and the rules
-  disagree about urgency.
-- **No double booking.** The database refuses two visits for one doctor at one time.
+- **A person approves** holding blood units. When the model and the rules disagree about how
+  urgent a booking is, the higher one wins and a nurse is asked to check it.
+- **One case per emergency.** A second message from the same patient joins the open case
+  instead of taking another bay. Freeing the bay closes the case.
+- **No double booking.** The database refuses two visits for one doctor at one time, and the
+  agents never offer or save a time that overlaps another visit.
 - **Sign-in on data routes.** Access is denied by default. Patients reach only their own
   records; staff actions need a staff role. Passwords are hashed with bcrypt; sessions are
   signed tokens that last 8 hours.
@@ -187,6 +191,9 @@ no agent framework.
 
 - The red-flag list and approval rules were drafted during development and have not been
   checked by a clinician.
+- Visits booked from the patient dashboard, not the chat, do not wake the Follow-up agent.
+- An emergency case with no bay stays open until four hours after it was raised.
+- Walk-ins are not asked for a date of birth; it is recorded as 1 January 1900.
 - The command-centre charts and the pharmacist screen show sample data, marked on screen.
 - Agents run inside the request that triggered them; there is no background worker. An
   unfinished task is retried when someone opens the swarm screen.

@@ -9,7 +9,9 @@ Record at 1280×800 or larger. Keep two windows open: one signed in as the patie
    (this deletes all data in the app's tables).
 2. Check the AI badge in the chat reads **AI live**.
 3. Open the staff window's **Agent swarm** screen and leave it on *Live swarm*.
-4. Make sure at least one resuscitation bay is free (trauma screen, *Free this bay*).
+4. Make sure at least one resuscitation bay is free. Only the trauma screen has *Free this bay*
+   (sign in as sarah@gmail.com). Freeing the bay also closes the patient's case, so do it
+   after every rehearsal.
 
 ## Script
 
@@ -30,5 +32,5 @@ Record at 1280×800 or larger. Keep two windows open: one signed in as the patie
 ## If something goes wrong
 
 - Chat says **AI offline**: carry on. The flow is the same; say the rules are answering.
-- No free bay: use *Free this bay* on the trauma screen, or *Run a drill* on the swarm screen.
-- To rehearse the emergency without using stock, use **Run a drill**.
+- No free bay: sign in as sarah@gmail.com and use *Free this bay* on the trauma screen.
+- To rehearse the swarm without holding real blood, use **Run a drill**.
