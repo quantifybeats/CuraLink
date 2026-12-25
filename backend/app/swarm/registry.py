@@ -33,7 +33,7 @@ AGENTS = {a.name: a for a in (
     _agent("emergency", "Emergency", "hospital", "Assigns a resuscitation bay and alerts trauma staff.",
            tools=("assign_bay", "notify_staff"), listens_to=("EMERGENCY_CASE_CREATED",)),
     _agent("blood_bank", "Blood Bank", "hospital", "Checks stock and asks before holding units.",
-           tools=("check_stock", "request_approval"), listens_to=("EMERGENCY_CASE_CREATED", "BLOOD_REQUESTED")),
+           tools=("check_stock", "request_approval"), listens_to=("EMERGENCY_CASE_CREATED",)),
     _agent("lab", "Lab", "hospital", "Puts emergency patients' tests first.",
            tools=("prioritise_test", "notify_staff"), listens_to=("DIAGNOSTIC_REQUESTED",)),
     _agent("pharmacy", "Pharmacy", "hospital", "Creates the medication order.",

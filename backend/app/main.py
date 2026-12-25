@@ -8,7 +8,7 @@ try:
     from sqlalchemy.exc import DataError, IntegrityError, OperationalError
     from backend.app.database import engine, SessionLocal
     from backend.app.db_setup import init_database, seed_session
-    from backend.app.routers import appointments, queue, notifications, post_recovery, research, orchestration, pathology, pharmacy, emergency, blood_bank, trauma, pediatrics, maternity, ai_status
+    from backend.app.routers import appointments, queue, notifications, post_recovery, research, orchestration, pathology, pharmacy, emergency, blood_bank, trauma, pediatrics, maternity, ai_status, swarm
     from backend.app.auth.security import hash_password
     from backend.app.auth.router import router as auth_router
     from backend.app.models.models import HospitalDepartment, Doctor, Patient, Appointment, AppointmentStatus, QueueStatus
@@ -51,6 +51,7 @@ try:
     app.include_router(pediatrics.router, prefix="/api/v1/pediatrics")
     app.include_router(maternity.router, prefix="/api/v1/maternity")
     app.include_router(ai_status.router, prefix="/api/v1")
+    app.include_router(swarm.router, prefix="/api/v1")
     # Middleware to ensure database is seeded on the first request (safe for serverless imports)
     IS_SEEDED = False
     DEMO_PASSWORD_HASH = hash_password("password123")
@@ -275,7 +276,9 @@ try:
                 ])
                 db.add_all([
                     ResuscitationBay(bed_name="Resus Bay 1", patient_name="Unknown Male (~40s)", status="Active CPR", team_lead="Dr. Sarah Jenkins", time_in_bay="14 mins"),
-                    ResuscitationBay(bed_name="Resus Bay 2", patient_name="Maria Garcia", status="Stabilizing", team_lead="Dr. Marcus Vance", time_in_bay="42 mins")
+                    ResuscitationBay(bed_name="Resus Bay 2", patient_name="Maria Garcia", status="Stabilizing", team_lead="Dr. Marcus Vance", time_in_bay="42 mins"),
+                    ResuscitationBay(bed_name="Resus Bay 3", status="Available"),
+                    ResuscitationBay(bed_name="Resus Bay 4", status="Available")
                 ])
                 db.add_all([
                     TraumaQueue(patient_name="James Wilson", triage_level="Red (Immediate)", complaint="Severe Chest Pain", wait_time="4 mins"),

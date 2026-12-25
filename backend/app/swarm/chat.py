@@ -210,7 +210,8 @@ class _Turn:
             HospitalOrchestrator(self.db).emit_event(
                 event_type, patient_id=self.patient.id, department_id=appointment.department_id,
                 agent_name="booking" if event_type == "APPOINTMENT_BOOKED" else "reschedule",
-                details=f"Visit {appointment.id} on {_when_text(appointment.start_time)}")
+                details=f"Visit {appointment.id} on {_when_text(appointment.start_time)}",
+                context={"appointment_id": appointment.id})
         except Exception:
             logger.exception("Could not announce %s", event_type)  # the visit itself is already saved
 

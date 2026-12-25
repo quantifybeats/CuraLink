@@ -48,6 +48,7 @@ def escalate_emergency(db: Session, patient_id: Optional[int], message: str, cat
             patient_id=known_patient_id,
             agent_name="emergency_rules",
             details=f"Chat message flagged as a possible emergency ({category}). Emergency case #{case.id} opened.",
+            context={"case_id": case.id},
         )
 
         if known_patient_id:

@@ -375,10 +375,10 @@ class IncomingAmbulanceResponse(IncomingAmbulanceBase):
 
 class ResuscitationBayBase(BaseModel):
     bed_name: str
-    patient_name: str
+    patient_name: Optional[str] = None  # empty while the bay is free
     status: str
-    team_lead: str
-    time_in_bay: str
+    team_lead: Optional[str] = None
+    time_in_bay: Optional[str] = None
 
 class ResuscitationBayResponse(ResuscitationBayBase):
     id: int

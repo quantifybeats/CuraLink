@@ -1,9 +1,13 @@
 import datetime
+import logging
 from sqlalchemy.orm import Session
 from backend.app.models.models import (
     HospitalEvent, PatientJourney, PatientJourneyStatus,
     DiagnosticRequest, Prescription, BloodRequest, EmergencyCase
 )
+
+logger = logging.getLogger(__name__)
+
 
 class HospitalOrchestrator:
     def __init__(self, db: Session):
@@ -15,7 +19,9 @@ class HospitalOrchestrator:
         patient_id: int = None,
         department_id: int = None,
         agent_name: str = None,
-        details: str = None
+        details: str = None,
+        context: dict = None,
+        depth: int = 0,
     ):
         """Emit a hospital-wide event."""
         event = HospitalEvent(
@@ -32,6 +38,14 @@ class HospitalOrchestrator:
         
         # Determine follow-up actions based on event type
         self.process_event(event)
+
+        # Wake the hospital agents. The event is already saved, so their trouble stays theirs.
+        from backend.app.swarm import bus
+        try:
+            bus.dispatch(self.db, event, context=context, depth=depth)
+        except Exception as exc:
+            self.db.rollback()
+            logger.error("Could not wake agents for %s: %s", event_type, type(exc).__name__)
         return event
 
     def process_event(self, event: HospitalEvent):

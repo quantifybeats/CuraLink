@@ -23,6 +23,7 @@ def create_case(req: schemas.EmergencyCaseCreate, db: Session = Depends(get_db))
     orchestrator.emit_event(
         event_type="EMERGENCY_CASE_CREATED",
         patient_id=req.patient_id,
-        details=f"Emergency case created. Severity: {req.severity_level}"
+        details=f"Emergency case created. Severity: {req.severity_level}",
+        context={"case_id": db_req.id},
     )
     return db_req

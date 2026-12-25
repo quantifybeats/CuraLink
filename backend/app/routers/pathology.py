@@ -33,10 +33,12 @@ def create_request(req: schemas.DiagnosticRequestCreate, db: Session = Depends(g
     orchestrator.emit_event(
         event_type="DIAGNOSTIC_REQUESTED",
         patient_id=req.patient_id,
-        details=f"Test requested: {req.test_name}"
+        details=f"Test requested: {req.test_name}",
+        context={"request_id": db_req.id},
     )
     patient = db.query(models.Patient).filter_by(id=req.patient_id).first()
     doctor = db.query(models.Doctor).filter_by(id=req.doctor_id).first()
+    db.refresh(db_req)  # the event commit expired it
     res_dict = db_req.__dict__.copy()
     if patient:
         res_dict['patient_name'] = f"{patient.first_name} {patient.last_name}"
@@ -77,6 +79,7 @@ def add_result(res: schemas.DiagnosticResultCreate, db: Session = Depends(get_db
         orchestrator.emit_event(
             event_type="DIAGNOSTIC_RESULT_AVAILABLE",
             patient_id=req.patient_id,
-            details=f"Result available for {req.test_name}"
+            details=f"Result available for {req.test_name}",
+            context={"request_id": req.id, "test_name": req.test_name},
         )
     return db_res

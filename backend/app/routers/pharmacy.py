@@ -33,10 +33,12 @@ def create_prescription(req: schemas.PrescriptionCreate, db: Session = Depends(g
     orchestrator.emit_event(
         event_type="PRESCRIPTION_CREATED",
         patient_id=req.patient_id,
-        details=f"Prescription created for {req.medication_name}"
+        details=f"Prescription created for {req.medication_name}",
+        context={"prescription_id": db_req.id},
     )
     patient = db.query(models.Patient).filter_by(id=req.patient_id).first()
     doctor = db.query(models.Doctor).filter_by(id=req.doctor_id).first()
+    db.refresh(db_req)  # the event commit expired it
     res_dict = db_req.__dict__.copy()
     if patient:
         res_dict['patient_name'] = f"{patient.first_name} {patient.last_name}"
