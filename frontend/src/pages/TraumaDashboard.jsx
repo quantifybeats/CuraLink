@@ -124,11 +124,11 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
               {activeResus.map((bay, i) => (
                 <div key={i} className="p-3 bg-brand-bg rounded-xl border border-brand-border">
                   <div className="flex justify-between items-start mb-2">
-                    <span className="font-black text-white text-sm">{bay.bed_name}</span>
+                    <span className="font-black text-brand-text text-sm">{bay.bed_name}</span>
                     <span className={`text-[9px] border px-1.5 py-0.5 rounded font-bold ${bay.status === 'Available' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-red-500/20 text-red-400 border-red-500/30 animate-pulse'}`}>{bay.status}</span>
                   </div>
                   <div className="space-y-1 mt-3">
-                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Patient:</span> <span className="text-white font-bold">{bay.patient_name || '—'}</span></div>
+                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Patient:</span> <span className="text-brand-text font-bold">{bay.patient_name || '—'}</span></div>
                     <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Lead:</span> <span className="text-brand-teal font-bold">{bay.team_lead || '—'}</span></div>
                     <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Time:</span> <span className="text-amber-500 font-mono font-bold">{bay.time_in_bay || '—'}</span></div>
                   </div>
@@ -138,7 +138,7 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
                       onClick={() => fetch(`/api/v1/trauma/bays/${bay.id}/release`, { method: 'POST' })
                         .then((res) => res.ok && res.json())
                         .then((freed) => freed && setActiveResus((list) => list.map((item) => (item.id === freed.id ? freed : item))))}
-                      className="mt-2 w-full text-[10px] font-bold py-1 rounded-lg border border-brand-border text-brand-muted hover:text-white cursor-pointer"
+                      className="mt-2 w-full text-[10px] font-bold py-1 rounded-lg border border-brand-border text-brand-muted hover:text-brand-text cursor-pointer"
                     >
                       Free this bay
                     </button>
@@ -163,7 +163,7 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
               {traumaQueue.map(patient => (
                 <div key={patient.id} className="p-3 bg-brand-bg rounded-xl border border-brand-border/60 hover:border-brand-border transition-colors cursor-pointer flex justify-between items-center">
                   <div>
-                    <div className="font-bold text-white text-sm">{patient.patient_name}</div>
+                    <div className="font-bold text-brand-text text-sm">{patient.patient_name}</div>
                     <div className="text-[10px] text-brand-muted font-semibold mt-0.5">{patient.complaint}</div>
                   </div>
                   <div className="text-right">
