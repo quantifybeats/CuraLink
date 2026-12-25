@@ -39,7 +39,7 @@
 .swarm-stage { position: relative; height: 470px; overflow: hidden; perspective: 1100px; }
 .swarm-floor { position: absolute; inset: 0; transform: rotateX(12deg); transform-style: preserve-3d; }
 .swarm-ring { position: absolute; left: 50%; top: 50%; border: 1px dashed var(--edge); border-radius: 50%;
-  transform: translate(-50%, -50%); animation: swarm-spin 60s linear infinite; }
+  translate: -50% -50%; animation: swarm-spin 60s linear infinite; }
 .swarm-beams { position: absolute; inset: 0; width: 100%; height: 100%; }
 .swarm-beams line { stroke: var(--edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .swarm-beams line.lit { stroke: var(--beam); stroke-width: 2.5; stroke-dasharray: 8 7;
@@ -53,7 +53,7 @@
     inset -6px -8px 16px color-mix(in srgb, var(--tone) 16%, transparent);
   animation: swarm-float 6s ease-in-out infinite; }
 .swarm-node.awake .swarm-orb { animation: swarm-float 6s ease-in-out infinite, swarm-wake 1.6s ease-out infinite; }
-.swarm-name { font-family: var(--font-display); font-weight: 700; font-size: 13px; }
+.swarm-name { font-family: var(--font-display); font-weight: 700; font-size: 13px; text-shadow: 0 0 6px var(--brand-card), 0 0 6px var(--brand-card); }
 .swarm-state { font-size: 10px; font-weight: 700; text-transform: capitalize; color: var(--brand-muted); }
 .swarm-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 168px; height: 168px;
   border-radius: 50%; display: grid; place-content: center; text-align: center; padding: 14px;

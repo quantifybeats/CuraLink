@@ -21,6 +21,8 @@ def create(db: Session, *, kind: str, summary: str, payload: dict, patient_id=No
 
 
 def _hold_blood(db: Session, payload: dict) -> str:
+    if payload.get("drill"):
+        return "Drill: no real stock was touched."
     stock = db.query(BloodInventory).filter(BloodInventory.blood_group == payload["blood_group"]).with_for_update().first()
     if not stock or stock.units_available < payload["units"]:
         return f"Not enough {payload['blood_group']} left; nothing was held."

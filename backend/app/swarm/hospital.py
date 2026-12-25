@@ -47,13 +47,16 @@ class Context:
         case_id = self.data.get("case_id")
         return self.db.get(EmergencyCase, case_id) if case_id else None
 
+    def is_drill(self) -> bool:
+        case = self.case()
+        return bool(case and case.status == "drill")
+
 
 def emergency(ctx: Context) -> str:
     case = ctx.case()
     bay = None
     if not (case and case.assigned_bed):
-        drill = case and case.chief_complaint.startswith(DRILL_PREFIX)
-        bay = ctx.use("assign_bay", patient_name=DRILL_PATIENT if drill else ctx.patient_name.title())
+        bay = ctx.use("assign_bay", patient_name=DRILL_PATIENT if ctx.is_drill() else ctx.patient_name.title())
     if bay and case:
         case.assigned_bed = bay.bed_name
         ctx.db.commit()
@@ -65,7 +68,7 @@ def emergency(ctx: Context) -> str:
     where = bay.bed_name if bay else (case.assigned_bed if case and case.assigned_bed else None)
     place = f"{where} reserved" if where else "No free resus bay"
     told = ctx.use("notify_staff", roles=["trauma", "nurse"],
-                   message=f"Emergency: {ctx.patient_name}. {place}.")
+                   message=f"{'Drill, not real' if ctx.is_drill() else 'Emergency'}: {ctx.patient_name}. {place}.")
     if bay:
         ctx.announce("BAY_ASSIGNED", f"{bay.bed_name} reserved for an emergency")
     return f"{place}. Alerted {told} trauma and nursing staff."
@@ -78,9 +81,11 @@ def blood_bank(ctx: Context) -> str:
     units = stock.units_available if stock else 0
     if not any(word in complaint for word in _BLEEDING):
         return f"{UNIVERSAL_GROUP} stock is {units} units. No sign of blood loss, so nothing was held."
-    summary = f"Hold {EMERGENCY_UNITS} units of {UNIVERSAL_GROUP} for {ctx.patient_name} ({units} in stock)"
+    drill = ctx.is_drill()
+    summary = (f"{DRILL_PREFIX + ' ' if drill else ''}Hold {EMERGENCY_UNITS} units of {UNIVERSAL_GROUP} "
+               f"for {ctx.patient_name} ({units} in stock)")
     ctx.use("request_approval", kind="reserve_blood", summary=summary,
-            payload={"blood_group": UNIVERSAL_GROUP, "units": EMERGENCY_UNITS},
+            payload={"blood_group": UNIVERSAL_GROUP, "units": EMERGENCY_UNITS, "drill": drill},
             patient_id=ctx.data.get("patient_id"), task_id=ctx.task.id)
     ctx.waiting = True
     return f"{summary}: waiting for staff approval."

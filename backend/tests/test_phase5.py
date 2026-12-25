@@ -99,3 +99,22 @@ def test_a_released_bay_is_free_again():
     freed = client.post(f"/api/v1/trauma/bays/{bay['id']}/release", headers=as_staff("nurse")).json()
     assert freed["status"] == "Available" and freed["patient_name"] is None
     assert client.post("/api/v1/trauma/bays/999999/release", headers=as_staff("nurse")).status_code == 404
+
+
+def test_approving_a_drill_does_not_use_real_blood():
+    db = SessionLocal()
+    try:
+        stock = db.query(models.BloodInventory).filter_by(blood_group="O-").first()
+        before = stock.units_available
+        client.post("/api/v1/swarm/drill", headers=as_staff("nurse"))
+        listed = client.get("/api/v1/swarm/approvals", headers=as_staff()).json()
+        pending = max((a for a in listed if a["status"] == "pending"), key=lambda a: a["id"])
+        assert pending["status"] == "pending" and pending["summary"].startswith("Drill:")
+        done = client.post(f"/api/v1/swarm/approvals/{pending['id']}?approve=true", headers=as_staff("nurse"))
+        assert done.status_code == 200
+        db.expire_all()
+        assert db.query(models.BloodInventory).filter_by(blood_group="O-").first().units_available == before
+        task = client.get("/api/v1/swarm/audit", headers=as_staff()).json()[0]
+        assert "Drill" in task["details"]
+    finally:
+        db.close()
