@@ -1,0 +1,56 @@
+"""What happens when a chat message looks like an emergency: alert staff, book nothing."""
+import logging
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from backend.app.models.models import EmergencyCase, Patient, PatientJourney
+from backend.app.orchestration.orchestrator import HospitalOrchestrator
+from backend.app.safety.emergency_rules import EMERGENCY_NUMBER
+
+logger = logging.getLogger(__name__)
+
+_CALL_NOW = f"This may be an emergency. Call {EMERGENCY_NUMBER} now or go to the nearest emergency room."
+_NOT_BOOKED = "No routine appointment was booked."
+EMERGENCY_MESSAGE = f"{_CALL_NOW} Hospital staff have been alerted. {_NOT_BOOKED}"
+# Used when the alert could not be saved: never claim staff were told when they were not.
+EMERGENCY_MESSAGE_NO_ALERT = f"{_CALL_NOW} {_NOT_BOOKED}"
+
+MAX_COMPLAINT_LENGTH = 2000
+
+
+def escalate_emergency(db: Session, patient_id: Optional[int], message: str, category: str) -> dict:
+    """Open an emergency case, flag the patient's journey, tell the patient to call. Never books."""
+    try:
+        patient = db.query(Patient).filter(Patient.id == patient_id).first() if patient_id else None
+        known_patient_id = patient.id if patient else None
+
+        case = EmergencyCase(
+            patient_id=known_patient_id,
+            chief_complaint=(message or "")[:MAX_COMPLAINT_LENGTH],
+            severity_level="critical",
+            status="active",
+        )
+        db.add(case)
+        db.commit()
+        db.refresh(case)
+
+        # The patient's own words stay in the case record; the event log gets a neutral line.
+        HospitalOrchestrator(db).emit_event(
+            "EMERGENCY_CASE_CREATED",
+            patient_id=known_patient_id,
+            agent_name="emergency_rules",
+            details=f"Chat message flagged as a possible emergency ({category}). Emergency case #{case.id} opened.",
+        )
+
+        if known_patient_id:
+            journey = db.query(PatientJourney).filter_by(patient_id=known_patient_id).first()
+            if journey:
+                journey.emergency_status = True
+                db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.error("Emergency escalation could not be saved: %s", type(exc).__name__)
+        return {"success": True, "escalated": True, "message": EMERGENCY_MESSAGE_NO_ALERT}
+
+    return {"success": True, "escalated": True, "message": EMERGENCY_MESSAGE}

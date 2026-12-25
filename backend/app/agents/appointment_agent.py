@@ -4,9 +4,11 @@ import datetime
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 load_dotenv()
-from backend.app.agents.llm_client import generate_llm_content, api_key
+from backend.app.agents import llm_client
 from backend.app.models.models import Doctor, HospitalDepartment, Appointment, AppointmentStatus, Patient, QueueStatus
 from backend.app.agents.triage_agent import triage_symptoms
+from backend.app.safety.emergency_rules import detect_emergency
+from backend.app.safety.escalation import escalate_emergency
 from backend.app.agents.clinical_expert_agent import explain_medical_report, generate_diet_suggestions
 
 CLASSIFICATION_SYSTEM_PROMPT = """
@@ -51,7 +53,7 @@ Do not include any explanation or markdown formatting. Only return raw JSON.
 """
 
 def classify_intent(message: str) -> str:
-    if not api_key:
+    if not llm_client.is_configured():
         msg_lower = message.lower()
         if "reschedule" in msg_lower or "move" in msg_lower or "change" in msg_lower:
             return "reschedule_appointment"
@@ -67,7 +69,7 @@ def classify_intent(message: str) -> str:
             return "book_appointment"
 
     try:
-        text = generate_llm_content(CLASSIFICATION_SYSTEM_PROMPT, message)
+        text = llm_client.generate_llm_content(CLASSIFICATION_SYSTEM_PROMPT, message)
         if text.startswith("```json"):
             text = text[7:]
         if text.endswith("```"):
@@ -79,7 +81,7 @@ def classify_intent(message: str) -> str:
         return "book_appointment"
 
 def parse_booking_request(message: str) -> dict:
-    if not api_key:
+    if not llm_client.is_configured():
         print("GEMINI_API_KEY not configured. Using rule-based parsing simulation.")
         msg_lower = message.lower()
         if "eye" in msg_lower or "ophthalm" in msg_lower:
@@ -104,7 +106,7 @@ def parse_booking_request(message: str) -> dict:
         }
 
     try:
-        text = generate_llm_content(SYSTEM_PROMPT, message)
+        text = llm_client.generate_llm_content(SYSTEM_PROMPT, message)
         if text.startswith("```json"):
             text = text[7:]
         if text.endswith("```"):
@@ -121,7 +123,7 @@ def parse_booking_request(message: str) -> dict:
         }
 
 def generate_booking_confirmation_message(doctor_name: str, specialty: str, formatted_time: str, triage_cat: str, urgency_score: int, recommended_dept: str, pre_visit: str, patient_first_name: str = "") -> str:
-    if not api_key:
+    if not llm_client.is_configured():
         triage_info = f"\n\n[AI Triage Rating: {triage_cat.upper()} (Priority Score: {urgency_score}/10)]\n*Recommended Clinic: {recommended_dept}*\n\nPre-visit Care: {pre_visit}"
         return f"MediFlow has booked your appointment with {doctor_name} ({specialty}) for {formatted_time}.{triage_info}"
     
@@ -142,7 +144,7 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
             "Write only the body of the message: no greeting and no sign-off. Use only the facts provided. "
             "Never output bracketed placeholders, and do not mention phone numbers or other contact details."
         )
-        body = generate_llm_content(system_instruction, prompt)
+        body = llm_client.generate_llm_content(system_instruction, prompt)
         # The greeting is added here so the patient's name is not sent to the LLM provider.
         greeting = f"Dear {patient_first_name}," if patient_first_name else "Hello,"
         return f"{greeting}\n\n{body}\n\nWarm regards,\nCuraLink"
@@ -152,6 +154,11 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
         return f"MediFlow has booked your appointment with {doctor_name} ({specialty}) for {formatted_time}.{triage_info}"
 
 def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
+    # Safety first: red flags are checked in plain code before any agent runs.
+    red_flag = detect_emergency(message)
+    if red_flag:
+        return escalate_emergency(db, patient_id, message, red_flag.category)
+
     intent = classify_intent(message)
     print(f"Classified assistant intent: {intent}")
 
@@ -166,14 +173,14 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
             position = q_item.current_position
             wait_time = q_item.estimated_wait_minutes
             
-            if api_key:
+            if llm_client.is_configured():
                 try:
                     system_instruction = (
                         "You are the Queue Telemetry Communicator for MediFlow AI. Your job is to draft a polite, reassuring update "
                         "for the patient about their current queue position and estimated wait time. Be professional and brief (2-3 sentences)."
                     )
                     prompt = f"Patient ID: {patient_id}, Department: {dept_name}, Position in Line: #{position}, Estimated Wait: {wait_time} minutes."
-                    msg_text = generate_llm_content(system_instruction, prompt)
+                    msg_text = llm_client.generate_llm_content(system_instruction, prompt)
                 except Exception:
                     msg_text = f"You are currently #{position} in line for the {dept_name} department. Your estimated wait time is {wait_time} minutes."
             else:
@@ -184,10 +191,10 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
                 "message": msg_text
             }
         else:
-            if api_key:
+            if llm_client.is_configured():
                 try:
                     system_instruction = "You are the concierge assistant. Inform the patient politely that they do not have any active check-in tokens at the moment and explain how they can check in by choosing an appointment from their dashboard."
-                    msg_text = generate_llm_content(system_instruction, "No active queue item found.")
+                    msg_text = llm_client.generate_llm_content(system_instruction, "No active queue item found.")
                 except Exception:
                     msg_text = "You do not have any active check-in tokens in the queue. To check in, please select a scheduled appointment from your dashboard and click 'Check In Lobby'."
             else:
@@ -208,9 +215,9 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
             # Parse rescheduling details
             preferred_day = "tomorrow"
             preferred_time_of_day = "morning"
-            if api_key:
+            if llm_client.is_configured():
                 try:
-                    text = generate_llm_content(RESCHEDULE_PROMPT, message)
+                    text = llm_client.generate_llm_content(RESCHEDULE_PROMPT, message)
                     if text.startswith("```json"):
                         text = text[7:]
                     if text.endswith("```"):
@@ -262,14 +269,14 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
             doctor_name = f"Dr. {appt.doctor.first_name} {appt.doctor.last_name}" if appt.doctor else "your physician"
             formatted_time = new_start_time.strftime("%A, %B %d at %I:%M %p")
             
-            if api_key:
+            if llm_client.is_configured():
                 try:
                     system_instruction = (
                         "You are the Rescheduling Assistant for MediFlow AI. Inform the patient politely and warmly that their appointment "
                         "has been successfully rescheduled. Keep it brief and clear. Do not include quotes."
                     )
                     prompt = f"Rescheduled appointment details: Doctor: {doctor_name}, Specialty: {appt.department.name}, New Time: {formatted_time}."
-                    msg_text = generate_llm_content(system_instruction, prompt)
+                    msg_text = llm_client.generate_llm_content(system_instruction, prompt)
                 except Exception:
                     msg_text = f"Your appointment with {doctor_name} has been rescheduled to {formatted_time}."
             else:
@@ -284,10 +291,10 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
                 "message": msg_text
             }
         else:
-            if api_key:
+            if llm_client.is_configured():
                 try:
                     system_instruction = "Politely inform the patient that they do not have any upcoming active appointments to reschedule."
-                    msg_text = generate_llm_content(system_instruction, "No upcoming appointments found.")
+                    msg_text = llm_client.generate_llm_content(system_instruction, "No upcoming appointments found.")
                 except Exception:
                     msg_text = "You do not have any upcoming scheduled appointments to reschedule. If you want to book one, please ask to book an appointment."
             else:
@@ -313,10 +320,10 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
         }
 
     elif intent == "general_chat":
-        if api_key:
+        if llm_client.is_configured():
             try:
                 system_instruction = "You are the CuraLink Clinical Assistant. Answer the patient's greeting or general question politely, warmly, and briefly. Guide them on how you can assist them (booking, rescheduling, queue status, medical explanation, diet suggestions)."
-                msg_text = generate_llm_content(system_instruction, message)
+                msg_text = llm_client.generate_llm_content(system_instruction, message)
             except Exception:
                 msg_text = "Hello! I am your CuraLink Clinical Assistant. How can I help you today?"
         else:
@@ -334,6 +341,10 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
         triage_cat = triage_result.get("triage_category", "routine")
         urgency_score = triage_result.get("urgency_score", 3)
         pre_visit = triage_result.get("pre_visit_instructions", "")
+
+        # The triage agent can also call an emergency. Same outcome: escalate, book nothing.
+        if triage_result.get("is_emergency") or triage_cat == "emergency":
+            return escalate_emergency(db, patient_id, message, "triage_agent")
 
         # 2. Parse general scheduling preferences using the Appointment Agent
         parsed = parse_booking_request(message)

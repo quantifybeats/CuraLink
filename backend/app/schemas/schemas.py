@@ -91,6 +91,7 @@ class AgentBookingResponse(BaseModel):
     specialty: Optional[str] = None
     start_time: Optional[datetime.datetime] = None
     message: str
+    escalated: bool = False
 
 # Queue schemas
 class QueueStatusResponse(BaseModel):

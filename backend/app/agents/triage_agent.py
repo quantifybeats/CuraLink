@@ -1,8 +1,10 @@
-import os
 import json
-from dotenv import load_dotenv
-load_dotenv()
-from backend.app.agents.llm_client import generate_llm_content, api_key
+import logging
+
+from backend.app.agents import llm_client
+from backend.app.safety.emergency_rules import EMERGENCY_NUMBER, EmergencyMatch, detect_emergency
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
 You are the Patient Triage & Routing Agent for MediFlow AI. Your job is to assess the severity of a patient's symptoms and recommend the appropriate clinic routing.
@@ -18,70 +20,89 @@ Analyze the symptoms and output ONLY valid JSON matching this schema:
 Do not include any explanation or markdown formatting in your response. Only return raw JSON.
 """
 
+_CATEGORIES = {"routine", "urgent", "emergency"}
+
+
+def _result(category: str, score: int, department: str, instructions: str) -> dict:
+    return {
+        "triage_category": category,
+        "urgency_score": score,
+        "target_department": department,
+        "is_emergency": category == "emergency",
+        "pre_visit_instructions": instructions,
+    }
+
+
+def _emergency_result(match: EmergencyMatch) -> dict:
+    return _result(
+        "emergency", 10, "Emergency",
+        f"Call {EMERGENCY_NUMBER} now or go to the nearest emergency room.",
+    )
+
+
+def rule_based_triage(message: str) -> dict:
+    """Triage without any AI: red-flag rules first, then keyword routing."""
+    match = detect_emergency(message)
+    if match:
+        return _emergency_result(match)
+
+    msg_lower = message.lower()
+
+    def has(*words: str) -> bool:
+        return any(word in msg_lower for word in words)
+
+    if has("heart", "cardio", "chest", "palpitation"):
+        return _result("urgent", 6, "Cardiology", "Bring any previous heart reports and your current medication list.")
+    if has("child", "daughter", "son", "kid"):
+        return _result("routine", 3, "Pediatrics", "Bring any pediatric history charts with you to the consult.")
+    if has("skin", "rash", "derm", "acne"):
+        return _result("routine", 2, "Dermatology", "Bring a list of any skin products you are using.")
+    if has("knee", "back", "fracture", "bone", "pain"):
+        return _result("urgent", 5, "Orthopedics", "Bring any previous scans or X-rays with you.")
+    return _result("routine", 2, "General Medicine", "Bring your current medication list and any recent reports.")
+
+
+def _parse_llm_triage(text: str) -> dict:
+    """Turn the model's reply into a triage result, or raise ValueError."""
+    text = text.strip()
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    data = json.loads(text.strip())
+    if not isinstance(data, dict):
+        raise ValueError("triage reply is not an object")
+
+    category = str(data.get("triage_category", "")).strip().lower()
+    if category not in _CATEGORIES:
+        raise ValueError("triage reply has no valid category")
+    flagged = data.get("is_emergency")
+    if isinstance(flagged, str):
+        flagged = flagged.strip().lower() == "true"
+    if flagged:
+        category = "emergency"
+
+    score = max(1, min(10, int(data.get("urgency_score", 3))))
+    department = str(data.get("target_department") or "General Medicine").strip()
+    instructions = str(data.get("pre_visit_instructions") or "").strip()
+    return _result(category, score, department, instructions)
+
+
 def triage_symptoms(message: str) -> dict:
-    if not api_key:
-        # Fallback simulation
-        msg_lower = message.lower()
-        if "chest pain" in msg_lower or "stroke" in msg_lower or "heart" in msg_lower or "cardio" in msg_lower or "chest" in msg_lower:
-            return {
-                "triage_category": "emergency",
-                "urgency_score": 9,
-                "target_department": "Cardiology",
-                "is_emergency": True,
-                "pre_visit_instructions": "Please seek emergency services immediately. Dial 911 or head to the nearest Emergency Room."
-            }
-        
-        # Pediatric fallback
-        if "child" in msg_lower or "daughter" in msg_lower or "son" in msg_lower or "kid" in msg_lower:
-            return {
-                "triage_category": "routine",
-                "urgency_score": 3,
-                "target_department": "Pediatrics",
-                "is_emergency": False,
-                "pre_visit_instructions": "Keep the child hydrated. Bring any pediatric history charts with you to the consult."
-            }
+    # Red flags are decided in code and never wait for, or depend on, a model.
+    match = detect_emergency(message)
+    if match:
+        return _emergency_result(match)
 
-        # Dermatology fallback
-        if "skin" in msg_lower or "rash" in msg_lower or "derm" in msg_lower or "acne" in msg_lower:
-            return {
-                "triage_category": "routine",
-                "urgency_score": 2,
-                "target_department": "Dermatology",
-                "is_emergency": False,
-                "pre_visit_instructions": "Avoid picking or scratching the affected skin area. Keep it clean and dry."
-            }
-
-        # Orthopedic fallback
-        if "knee" in msg_lower or "back" in msg_lower or "fracture" in msg_lower or "bone" in msg_lower or "pain" in msg_lower:
-            return {
-                "triage_category": "urgent",
-                "urgency_score": 5,
-                "target_department": "Orthopedics",
-                "is_emergency": False,
-                "pre_visit_instructions": "Rest the affected joint. Elevate and apply a cold compress if swelling occurs."
-            }
-
-        return {
-            "triage_category": "routine",
-            "urgency_score": 2,
-            "target_department": "General Medicine",
-            "is_emergency": False,
-            "pre_visit_instructions": "Drink plenty of water and rest before your appointment."
-        }
+    if not llm_client.is_configured():
+        return rule_based_triage(message)
 
     try:
-        text = generate_llm_content(SYSTEM_PROMPT, f"Symptoms complaint: {message}")
-        if text.startswith("```json"):
-            text = text[7:]
-        if text.endswith("```"):
-            text = text[:-3]
-        return json.loads(text.strip())
-    except Exception as e:
-        print(f"Error in Triage Agent: {e}")
-        return {
-            "triage_category": "routine",
-            "urgency_score": 2,
-            "target_department": "General Medicine",
-            "is_emergency": False,
-            "pre_visit_instructions": "Rest and monitor your symptoms."
-        }
+        text = llm_client.generate_llm_content(SYSTEM_PROMPT, f"Symptoms complaint: {message}")
+        return _parse_llm_triage(text)
+    except Exception as exc:
+        # AI down or unreadable reply: fall back to the rules, never to "routine".
+        logger.warning("Triage agent fell back to rules: %s", type(exc).__name__)
+        return rule_based_triage(message)
