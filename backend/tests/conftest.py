@@ -1,13 +1,30 @@
 """Shared test setup. Runs before any test module imports the app."""
 import os
 import tempfile
+from urllib.parse import urlsplit
 
 # Tests must never reach a real LLM provider. load_dotenv() does not override
 # variables that are already set, so empty values here win over backend/.env.
 for _key in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"):
     os.environ[_key] = ""
 
-os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mktemp(suffix='.db')}")
+# Tests only ever use a throwaway database: a temporary SQLite file, or a local
+# Postgres named in TEST_DATABASE_URL. A DATABASE_URL in the shell is ignored, so
+# a test run can never write to the real database.
+_test_url = os.environ.get("TEST_DATABASE_URL", "").strip()
+if _test_url and urlsplit(_test_url).hostname not in ("localhost", "127.0.0.1", "::1"):
+    raise RuntimeError("TEST_DATABASE_URL must point to a database on this machine.")
+os.environ["DATABASE_URL"] = _test_url or f"sqlite:///{tempfile.mktemp(suffix='.db')}"
+os.environ.pop("VERCEL", None)
+
+if _test_url:
+    # Start every run from an empty schema.
+    from sqlalchemy import create_engine, text
+    _engine = create_engine(_test_url)
+    with _engine.begin() as _conn:
+        _conn.execute(text("DROP SCHEMA public CASCADE"))
+        _conn.execute(text("CREATE SCHEMA public"))
+    _engine.dispose()
 
 import pytest
 

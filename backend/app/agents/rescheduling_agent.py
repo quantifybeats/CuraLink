@@ -3,6 +3,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
+from backend.app.clock import hospital_now
 from backend.app.agents import llm_client
 from backend.app.safety.output_guard import is_safe_patient_text
 from backend.app.models.models import Appointment, Patient, Doctor, Notification, NotificationType, AppointmentStatus
@@ -60,7 +61,7 @@ def run_rescheduling_agent(db: Session, doctor_id: int, delay_minutes: int) -> l
         return []
 
     doctor_name = f"{doctor.first_name} {doctor.last_name}"
-    now = datetime.datetime.utcnow()
+    now = hospital_now()
 
     # 2. Find all upcoming scheduled/confirmed appointments for this doctor today
     appointments = db.query(Appointment).filter(

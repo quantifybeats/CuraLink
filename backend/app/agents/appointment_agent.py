@@ -6,6 +6,7 @@ import datetime
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 load_dotenv()
+from backend.app.clock import hospital_now
 from backend.app.agents import llm_client
 from backend.app.models.models import Doctor, HospitalDepartment, Appointment, AppointmentStatus, Patient, QueueStatus
 from backend.app.agents.triage_agent import triage_symptoms
@@ -285,7 +286,7 @@ def _handle_message(db: Session, patient_id: int, message: str) -> dict:
                 except Exception as e:
                     print(f"Error parsing reschedule details: {e}")
             
-            today = datetime.datetime.now()
+            today = hospital_now()
             target_date = today + datetime.timedelta(days=1)
             
             if preferred_day.lower() == "friday":
@@ -429,7 +430,7 @@ def _handle_message(db: Session, patient_id: int, message: str) -> dict:
         selected_doctor = doctors[0]
 
         # 4. Calculate target time slot
-        today = datetime.datetime.now()
+        today = hospital_now()
         target_date = today + datetime.timedelta(days=1)
         
         if day.lower() == "friday":
