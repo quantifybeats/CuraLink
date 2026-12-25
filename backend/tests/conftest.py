@@ -16,6 +16,7 @@ if _test_url and urlsplit(_test_url).hostname not in ("localhost", "127.0.0.1", 
     raise RuntimeError("TEST_DATABASE_URL must point to a database on this machine.")
 os.environ["DATABASE_URL"] = _test_url or f"sqlite:///{tempfile.mktemp(suffix='.db')}"
 os.environ.pop("VERCEL", None)
+os.environ.pop("DB_SCHEMA", None)
 
 if _test_url:
     # Start every run from an empty schema.
@@ -24,6 +25,7 @@ if _test_url:
     with _engine.begin() as _conn:
         _conn.execute(text("DROP SCHEMA public CASCADE"))
         _conn.execute(text("CREATE SCHEMA public"))
+        _conn.execute(text("DROP SCHEMA IF EXISTS curalink CASCADE"))
     _engine.dispose()
 
 import pytest

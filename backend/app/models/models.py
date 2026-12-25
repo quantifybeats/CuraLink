@@ -1,8 +1,13 @@
+import functools
 import datetime
 import enum
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Numeric, Enum, Index, text
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text, Numeric, Index, text
+from sqlalchemy import Enum as _Enum
 from sqlalchemy.orm import relationship
 from backend.app.database import Base
+
+# Put each enum type in the same schema as its table.
+Enum = functools.partial(_Enum, inherit_schema=True)
 
 class AppointmentStatus(str, enum.Enum):
     scheduled = "scheduled"

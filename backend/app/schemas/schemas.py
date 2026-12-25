@@ -91,7 +91,7 @@ class AgentBookingRequest(BaseModel):
     @field_validator("message")
     @classmethod
     def _message_has_text_and_fits(cls, value: str) -> str:
-        value = value.strip()
+        value = value.replace("\x00", "").strip()  # Postgres cannot store this character
         if not value:
             raise ValueError("Please type a message.")
         if len(value) > MAX_CHAT_MESSAGE_LENGTH:

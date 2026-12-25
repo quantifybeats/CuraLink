@@ -2,10 +2,10 @@
 import logging
 from contextlib import contextmanager
 
-from sqlalchemy import Enum, text
+from sqlalchemy import Enum, Integer, text
 from sqlalchemy.orm import Session
 
-from backend.app.database import Base, SessionLocal
+from backend.app.database import APP_SCHEMA, Base, SessionLocal
 from backend.app.models import models  # noqa: F401  (registers the tables on Base)
 
 logger = logging.getLogger(__name__)
@@ -28,17 +28,20 @@ def _enum_labels() -> dict:
     }
 
 
-def add_missing_enum_values(conn, wanted: dict) -> None:
+def add_missing_enum_values(conn, wanted: dict, schema: str = None) -> None:
     """A database made by an older version lacks newer choices, e.g. the trauma staff role."""
     for type_name, labels in wanted.items():
         existing = {row[0] for row in conn.execute(text(
-            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = :name"
-        ), {"name": type_name})}
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
+            "JOIN pg_namespace n ON n.oid = t.typnamespace "
+            "WHERE t.typname = :name AND n.nspname = COALESCE(:schema, current_schema())"
+        ), {"name": type_name, "schema": schema})}
         if not existing:
             continue  # the type does not exist yet; create_all will make it complete
         for label in labels:
             if label not in existing:
-                conn.execute(text(f'ALTER TYPE "{type_name}" ADD VALUE IF NOT EXISTS \'{label}\''))
+                prefix = f'"{schema}".' if schema else ""
+                conn.execute(text(f'ALTER TYPE {prefix}"{type_name}" ADD VALUE IF NOT EXISTS \'{label}\''))
 
 
 def secure_tables(conn) -> None:
@@ -48,14 +51,14 @@ def secure_tables(conn) -> None:
     """
     unprotected = {row[0] for row in conn.execute(text(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-        "WHERE n.nspname = current_schema() AND c.relkind = 'r' AND NOT c.relrowsecurity"
-    ))}
+        "WHERE n.nspname = :schema AND c.relkind = 'r' AND NOT c.relrowsecurity"
+    ), {"schema": APP_SCHEMA})}
     roles = [r[0] for r in conn.execute(text("SELECT rolname FROM pg_roles")) if r[0] in _PUBLIC_API_ROLES]
     # Only tables this app owns, and only when needed: ALTER TABLE blocks other queries.
-    for name in sorted(unprotected & set(Base.metadata.tables)):
-        conn.execute(text(f'ALTER TABLE "{name}" ENABLE ROW LEVEL SECURITY'))
+    for name in sorted(unprotected & {t.name for t in Base.metadata.tables.values()}):
+        conn.execute(text(f'ALTER TABLE "{APP_SCHEMA}"."{name}" ENABLE ROW LEVEL SECURITY'))
         for role in roles:
-            conn.execute(text(f'REVOKE ALL ON TABLE "{name}" FROM "{role}"'))
+            conn.execute(text(f'REVOKE ALL ON TABLE "{APP_SCHEMA}"."{name}" FROM "{role}"'))
 
 
 def add_missing_indexes(engine) -> None:
@@ -75,10 +78,25 @@ def init_database(engine) -> None:
         return
     with engine.begin() as conn:
         _lock(conn)
-        add_missing_enum_values(conn, _enum_labels())
+        conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{APP_SCHEMA}"'))
+        add_missing_enum_values(conn, _enum_labels(), APP_SCHEMA)
         Base.metadata.create_all(bind=conn)
         secure_tables(conn)
     add_missing_indexes(engine)
+
+
+def restart_empty_ids(conn) -> None:
+    """A rolled-back first seed still uses up id numbers. Start empty tables at 1 again,
+    because parts of the app expect the demo records to begin there."""
+    for table in Base.metadata.sorted_tables:
+        column = table.columns.get("id")
+        if column is None or not isinstance(column.type, Integer):
+            continue
+        name = f'"{APP_SCHEMA}"."{table.name}"'
+        conn.execute(text(
+            f"SELECT setval(pg_get_serial_sequence(:table, 'id'), 1, false) "
+            f"WHERE NOT EXISTS (SELECT 1 FROM {name}) AND pg_get_serial_sequence(:table, 'id') IS NOT NULL"
+        ), {"table": name})
 
 
 @contextmanager
@@ -97,6 +115,7 @@ def seed_session(engine):
             # Each commit() inside only releases a savepoint; the real commit is when this block ends.
             session = Session(bind=conn, autoflush=False, join_transaction_mode="create_savepoint")
             try:
+                restart_empty_ids(conn)
                 yield session
                 session.commit()
             finally:

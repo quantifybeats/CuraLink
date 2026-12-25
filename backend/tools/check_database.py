@@ -47,29 +47,41 @@ def inspect_database(url: str) -> dict:
     report = {}
     with engine.connect() as conn:
         found = inspect(conn)
-        existing = set(found.get_table_names())
-        for name, table in sorted(database.Base.metadata.tables.items()):
+        schema = database.APP_SCHEMA if engine.dialect.name == "postgresql" else None
+        existing = set(found.get_table_names(schema=schema))
+        for name, table in sorted((t.name, t) for t in database.Base.metadata.tables.values()):
             if name not in existing:
                 report[name] = {"exists": False}
                 continue
-            columns = {c["name"] for c in found.get_columns(name)}
+            columns = {c["name"] for c in found.get_columns(name, schema=schema)}
             row_security = None
             if engine.dialect.name == "postgresql":
                 row_security = conn.execute(text(
                     "SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-                    "WHERE n.nspname = current_schema() AND c.relname = :name"), {"name": name}).scalar()
+                    "WHERE n.nspname = :schema AND c.relname = :name"), {"name": name, "schema": schema}).scalar()
             report[name] = {
                 "exists": True,
-                "rows": conn.execute(text(f'SELECT count(*) FROM "{name}"')).scalar(),
+                "rows": conn.execute(text(
+                    f'SELECT count(*) FROM "{schema}"."{name}"' if schema else f'SELECT count(*) FROM "{name}"'
+                )).scalar(),
                 "rls": row_security,
                 "missing_columns": sorted(set(table.columns.keys()) - columns),
             }
     return report
 
 
+# Answers that show the key and address work and the table is closed: permission denied,
+# or a table the public API does not know.
+_REFUSALS = {"42501", "42P01", "PGRST205"}
+
+
 def public_verdict(status: int, body: bytes) -> str:
     if status in (401, 403, 404):
-        return "blocked"
+        try:
+            code = json.loads(body).get("code")
+        except (ValueError, AttributeError):
+            return "unclear"
+        return "blocked" if code in _REFUSALS else "unclear"
     if status == 200:
         try:
             rows = json.loads(body)
@@ -88,7 +100,7 @@ def _ask_public_api(base_url: str, key: str, table: str) -> str:
         with urllib.request.urlopen(request, timeout=15) as response:
             return public_verdict(response.status, response.read())
     except urllib.error.HTTPError as error:
-        return public_verdict(error.code, b"")
+        return public_verdict(error.code, error.read())
 
 
 def main() -> int:
@@ -120,11 +132,11 @@ def main() -> int:
     base_url = input("Supabase project URL to test the publishable key (Enter to skip): ").strip()
     if base_url:
         key = getpass.getpass("Publishable key (hidden): ").strip()
-        for table, info in report.items():
-            if info["exists"]:
-                verdict = _ask_public_api(base_url, key, table)
-                problems += verdict in ("EXPOSED", "unclear")
-                print(f"  public key on {table}: {verdict}")
+        # Every name, existing or not: tables left in "public" by an older version matter too.
+        for table in report:
+            verdict = _ask_public_api(base_url, key, table)
+            problems += verdict in ("EXPOSED", "unclear")
+            print(f"  public key on {table}: {verdict}")
 
     print("All checks passed." if not problems else f"{problems} problem(s) found.")
     return 0 if not problems else 1

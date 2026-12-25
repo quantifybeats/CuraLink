@@ -4,6 +4,8 @@ try:
     import os
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.responses import JSONResponse
+    from sqlalchemy.exc import DataError, IntegrityError, OperationalError
     from backend.app.database import engine, SessionLocal
     from backend.app.db_setup import init_database, seed_session
     from backend.app.routers import appointments, queue, notifications, post_recovery, research, orchestration, pathology, pharmacy, emergency, blood_bank, trauma, pediatrics, maternity, ai_status
@@ -13,8 +15,6 @@ try:
     from backend.app.clock import hospital_now
     from backend.app.scheduling.slots import sample_times
 
-    # Create any missing tables and lock them away from the public API key.
-    init_database(engine)
     logger = logging.getLogger(__name__)
 
     app = FastAPI(
@@ -300,17 +300,41 @@ try:
                 ])
                 db.commit()
 
+    setup_error = {"type": None}
+
     def ensure_database_seeded():
+        """Create, secure and seed the database once. A failure is tried again on the next request."""
         global IS_SEEDED
-        if not IS_SEEDED:
+        if IS_SEEDED:
+            return
+        try:
+            init_database(engine)
             seed_database()
-            IS_SEEDED = True
+        except Exception as err:
+            # Only the type: the message can carry the database user and host.
+            setup_error["type"] = type(err).__name__
+            logger.error("Database set-up failed: %s", setup_error["type"])
+            return
+        IS_SEEDED = True
 
     @app.middleware("http")
     async def ensure_db_seeded_middleware(request, call_next):
-        if request.url.path != "/api/v1/debug":  # the health check must answer even when seeding fails
-            ensure_database_seeded()
+        # Never blocks a request: an emergency message must be answered with the database down.
+        ensure_database_seeded()
         return await call_next(request)
+
+    def _plain_error(status: int, detail: str):
+        async def handler(_request, err):
+            logger.error("Request failed: %s", type(err).__name__)
+            return JSONResponse(status_code=status, content={"detail": detail})
+        return handler
+
+    app.add_exception_handler(OperationalError, _plain_error(
+        503, "The hospital system cannot reach its records right now. Please try again in a minute, "
+             "or ask at reception."))
+    for rejected in (IntegrityError, DataError):
+        app.add_exception_handler(rejected, _plain_error(
+            400, "That information could not be saved. Please check it and try again."))
 
     @app.get("/")
     def read_root():
@@ -333,6 +357,8 @@ try:
         except Exception as err:
             logger.error("Health check failed: %s", type(err).__name__)
             return {"success": False, "database": dialect, "error": type(err).__name__}
+        if not IS_SEEDED or not dept_count:
+            return {"success": False, "database": dialect, "error": setup_error["type"] or "NotReady"}
         return {
             "success": True,
             "database": dialect,

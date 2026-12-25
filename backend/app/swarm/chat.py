@@ -5,6 +5,7 @@ import json
 import logging
 import re
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.app.agents import llm_client
@@ -335,9 +336,20 @@ class _Turn:
 
 
 def handle_message(db: Session, patient_id: int, message: str, message_id: str = None) -> dict:
-    patient = db.get(Patient, patient_id)
     # Safety first: red flags are checked in plain code before any agent runs.
     red_flag = detect_emergency(message)
+    try:
+        return _handle(db, patient_id, message, message_id, red_flag)
+    except SQLAlchemyError:
+        if not red_flag:
+            raise
+        logger.error("Database failed during an emergency message")
+        db.rollback()
+        return escalate_emergency(db, patient_id, message, red_flag.category)
+
+
+def _handle(db: Session, patient_id: int, message: str, message_id: str, red_flag) -> dict:
+    patient = db.get(Patient, patient_id)
     if not patient:
         if red_flag:
             return escalate_emergency(db, patient_id, message, red_flag.category)

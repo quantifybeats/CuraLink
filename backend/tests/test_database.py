@@ -5,6 +5,8 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from backend.app import database, db_setup
@@ -53,12 +55,59 @@ def test_postgres_engine_keeps_no_connections_between_requests():
     assert isinstance(made.pool, NullPool)
 
 
-def test_unreachable_database_is_handed_to_the_policy(monkeypatch):
-    seen = []
-    monkeypatch.setattr(database, "on_database_unreachable", lambda error: seen.append(error) or "sqlite:///:memory:")
-    made = database.connect_engine("postgresql://u:p@127.0.0.1:1/x")
-    assert len(seen) == 1
-    assert made.dialect.name == "sqlite"
+def test_options_the_driver_does_not_know_are_dropped():
+    url = database.normalize_database_url(
+        "postgresql://u:p@host.example:6543/postgres?sslmode=require&supa=base-pooler.x&pgbouncer=true")
+    assert url == "postgresql://u:p@host.example:6543/postgres?sslmode=require"
+
+
+# --- the database is down ----------------------------------------------------
+
+@pytest.fixture
+def dead_database():
+    dead = sessionmaker(bind=database.make_engine("postgresql://u:p@127.0.0.1:1/x"))
+
+    def get_dead_db():
+        db = dead()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[database.get_db] = get_dead_db
+    yield
+    app.dependency_overrides.pop(database.get_db)
+
+
+def test_red_flag_is_still_answered_when_the_database_is_down(dead_database):
+    reply = client.post("/api/v1/appointments/book-agent",
+                        json={"patient_id": 1, "message": "crushing chest pain"})
+    assert reply.status_code == 200
+    assert reply.json()["escalated"] is True and "112" in reply.json()["message"]
+
+
+def test_database_down_is_503_with_a_plain_message(dead_database):
+    reply = client.get("/api/v1/appointments/departments")
+    assert reply.status_code == 503
+    assert "reception" in reply.json()["detail"]
+
+
+def test_failed_setup_is_reported_and_tried_again(monkeypatch):
+    import backend.app.main as main
+    real = main.init_database
+    attempts = []
+
+    def flaky(bound_engine):
+        attempts.append(1)
+        if len(attempts) <= 1:
+            raise OperationalError("connect", {}, Exception("down"))
+        real(bound_engine)
+
+    monkeypatch.setattr(main, "init_database", flaky)
+    monkeypatch.setattr(main, "IS_SEEDED", False)
+    first = client.get("/api/v1/debug").json()
+    assert first == {"success": False, "database": engine.dialect.name, "error": "OperationalError"}
+    assert client.get("/api/v1/debug").json()["success"] is True
 
 
 # --- schema set-up on Postgres -----------------------------------------------
@@ -79,7 +128,7 @@ def _tables_without_rls():
     with engine.connect() as conn:
         rows = conn.execute(text(
             "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-            "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity"
+            "WHERE n.nspname = 'curalink' AND c.relkind = 'r' AND NOT c.relrowsecurity"
         )).all()
     return [r[0] for r in rows]
 
@@ -96,15 +145,15 @@ def test_public_api_role_reads_nothing():
     with engine.begin() as conn:
         conn.execute(text("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') "
                           "THEN CREATE ROLE anon NOLOGIN; END IF; END $$"))
-        conn.execute(text("GRANT USAGE ON SCHEMA public TO anon"))
-        conn.execute(text("GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon"))
-        conn.execute(text("ALTER TABLE patients DISABLE ROW LEVEL SECURITY"))
+        conn.execute(text("GRANT USAGE ON SCHEMA curalink TO anon"))
+        conn.execute(text("GRANT SELECT ON ALL TABLES IN SCHEMA curalink TO anon"))
+        conn.execute(text("ALTER TABLE curalink.patients DISABLE ROW LEVEL SECURITY"))
     db_setup.init_database(engine)  # secures the table that lost protection
     for table in Base.metadata.tables:
         with engine.connect() as conn:
             conn.execute(text("SET ROLE anon"))
             try:
-                assert conn.execute(text(f'SELECT count(*) FROM "{table}"')).scalar() == 0, table
+                assert conn.execute(text(f'SELECT count(*) FROM {table}')).scalar() == 0, table
             except Exception as exc:  # permission denied is just as good
                 assert "permission denied" in str(exc), table
 
@@ -144,18 +193,47 @@ def test_two_cold_starts_seed_once(empty_database):
         t.join()
     assert errors == []
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT count(*) FROM patients")).scalar() == 11
-        assert conn.execute(text("SELECT count(*) FROM appointments")).scalar() == 35
+        assert conn.execute(text("SELECT count(*) FROM curalink.patients")).scalar() == 11
+        assert conn.execute(text("SELECT count(*) FROM curalink.appointments")).scalar() == 35
 
 
 @postgres_only
-def test_seeding_works_when_ids_do_not_start_at_one(empty_database):
-    with engine.begin() as conn:
-        for sequence in ("patients_id_seq", "staff_id_seq"):
-            conn.execute(text(f"SELECT setval('{sequence}', 500)"))
+def test_a_failed_first_seed_does_not_leave_ids_starting_late(empty_database):
+    with engine.begin() as conn:  # a rolled-back insert still uses up numbers
+        for name in ("patients", "staff", "doctors", "hospital_departments"):
+            conn.execute(text(f"SELECT setval('curalink.{name}_id_seq', 500)"))
     empty_database.seed_database()
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT count(*) FROM blood_requests")).scalar() == 3
+        for name in ("patients", "staff", "doctors", "hospital_departments"):
+            assert conn.execute(text(f"SELECT min(id) FROM curalink.{name}")).scalar() == 1, name
+
+
+@postgres_only
+def test_old_tables_from_another_version_do_not_break_start_up(empty_database):
+    Base.metadata.drop_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE public.patients (id uuid PRIMARY KEY, full_name text)"))
+        conn.execute(text("CREATE TYPE public.staffrole AS ENUM ('doctor')"))
+    try:
+        db_setup.init_database(engine)
+        empty_database.seed_database()
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM curalink.patients")).scalar() == 11
+            assert conn.execute(text("SELECT count(*) FROM public.patients")).scalar() == 0
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DROP TABLE public.patients"))
+            conn.execute(text("DROP TYPE public.staffrole"))
+
+
+@postgres_only
+def test_input_the_database_rejects_is_a_400_not_a_500():
+    case = client.post("/api/v1/emergency/cases", json={
+        "patient_id": 999999, "chief_complaint": "x", "severity_level": "High"})
+    assert case.status_code == 400, case.text
+    chat = client.post("/api/v1/appointments/book-agent", json={"patient_id": 1, "message": "hello\u0000there"})
+    assert chat.status_code == 200, chat.text
+
 
 
 # --- the debug route ---------------------------------------------------------

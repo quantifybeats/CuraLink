@@ -30,8 +30,10 @@ def test_reset_needs_explicit_confirmation(capsys):
 
 
 @pytest.mark.parametrize("status,body,expected", [
-    (401, b"", "blocked"),
-    (404, b"", "blocked"),
+    (401, b'{"code":"42501","message":"permission denied for table patients"}', "blocked"),
+    (404, b'{"code":"PGRST205","message":"Could not find the table"}', "blocked"),
+    (401, b'{"message":"Invalid API key"}', "unclear"),  # a mistyped key proves nothing
+    (404, b"<html>not found</html>", "unclear"),          # neither does a wrong project address
     (200, b"[]", "reads nothing"),
     (200, b'[{"id": 1}]', "EXPOSED"),
     (500, b"oops", "unclear"),
@@ -55,5 +57,30 @@ def test_reset_restores_the_demo_data():
     try:
         assert db.query(TraumaQueue).filter_by(patient_name="Stray Visitor").count() == 0
         assert db.query(Appointment).count() == 35
+    finally:
+        db.close()
+
+
+def test_reset_deletes_nothing_when_the_app_cannot_load(monkeypatch):
+    import sys
+    import types
+
+    import backend.app
+    from backend.app.database import SessionLocal
+    from backend.app.models.models import TraumaQueue
+
+    broken = types.ModuleType("backend.app.main")  # what an import failure leaves behind
+    monkeypatch.setitem(sys.modules, "backend.app.main", broken)
+    monkeypatch.setattr(backend.app, "main", broken, raising=False)
+    db = SessionLocal()
+    db.add(TraumaQueue(patient_name="Real Person", triage_level="Red (Immediate)", complaint="x"))
+    db.commit()
+    db.close()
+
+    assert reset_demo.main(["--yes"]) == 1
+
+    db = SessionLocal()
+    try:
+        assert db.query(TraumaQueue).filter_by(patient_name="Real Person").count() == 1
     finally:
         db.close()

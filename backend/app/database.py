@@ -1,23 +1,26 @@
 """Which database the app uses, and how it connects."""
-import logging
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import MetaData, create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 load_dotenv()
 
-logger = logging.getLogger(__name__)
 
 LOCAL_SQLITE = "sqlite:///./mediflow.db"
 VERCEL_SQLITE = "sqlite:////tmp/mediflow.db"  # wiped whenever Vercel recycles the server
 CONNECT_TIMEOUT_SECONDS = 8
 
 # Settings some dashboards add to the connection string that the Postgres driver rejects.
-_UNSUPPORTED_PARAMS = {"pgbouncer", "connection_limit", "pool_timeout", "schema"}
+# Only options the Postgres driver understands. Hosting tools add others (pgbouncer, supa).
+_DRIVER_PARAMS = {
+    "sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout", "application_name", "options",
+    "channel_binding", "gssencmode", "target_session_attrs", "keepalives", "keepalives_idle",
+    "keepalives_interval", "keepalives_count",
+}
 
 
 def normalize_database_url(url: str) -> str:
@@ -28,7 +31,7 @@ def normalize_database_url(url: str) -> str:
     if not url.startswith("postgresql"):
         return url
     base, _, query = url.partition("?")
-    params = [p for p in query.split("&") if p and p.split("=")[0] not in _UNSUPPORTED_PARAMS]
+    params = [p for p in query.split("&") if p and p.split("=")[0] in _DRIVER_PARAMS]
     host = base.rsplit("@", 1)[-1].split("/")[0].split(":")[0]
     if host.endswith((".supabase.com", ".supabase.co")) and not any(p.startswith("sslmode=") for p in params):
         params.append("sslmode=require")
@@ -49,35 +52,17 @@ def make_engine(url: str):
     return create_engine(url, poolclass=NullPool, connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS})
 
 
-def on_database_unreachable(error: Exception) -> str:
-    """Decide what happens when the real database cannot be reached at start-up.
-
-    Return another database URL to carry on with, or raise to stop.
-    """
-    # TODO(human): stop (current behaviour), or carry on with temporary storage (VERCEL_SQLITE)?
-    raise error
-
-
-def connect_engine(url: str):
-    """Build the engine, checking that a remote database actually answers."""
-    if url.startswith("sqlite"):
-        return make_engine(url)
-    try:
-        engine = make_engine(url)
-        with engine.connect():
-            pass
-        return engine
-    except Exception as error:
-        # Only the error type: the message can contain the user name and host.
-        logger.error("Database unreachable: %s", type(error).__name__)
-        return make_engine(on_database_unreachable(error))
-
-
 DATABASE_URL = resolve_database_url(os.environ)
-engine = connect_engine(DATABASE_URL)
+# Nothing connects here: a database that is down must not stop the app starting.
+engine = make_engine(DATABASE_URL)
+
+# The app's tables have their own Postgres schema, so tables an earlier version or a
+# migration left in "public" cannot get in the way, and Supabase's public API cannot see them.
+APP_SCHEMA = os.getenv("DB_SCHEMA") or "curalink"
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-Base = declarative_base()
+Base = declarative_base(
+    metadata=MetaData(schema=APP_SCHEMA if engine.dialect.name == "postgresql" else None))
 
 
 def get_db():

@@ -21,7 +21,7 @@ def main(argv=None) -> int:
         print("No connection string given; nothing was changed.")
         return 1
 
-    # Imported after DATABASE_URL is set: these connect on import.
+    # Imported after DATABASE_URL is set: these read it on import.
     from backend.app.database import Base, engine
     from backend.app.db_setup import init_database
 
@@ -31,7 +31,18 @@ def main(argv=None) -> int:
 
     import backend.app.main as app_module
 
-    print(f"Resetting the {engine.dialect.name} database...")
+    # Load and reach everything needed to restore BEFORE deleting anything.
+    if not hasattr(app_module, "seed_database"):
+        print("The app could not be loaded; nothing was changed.")
+        return 1
+    try:
+        with engine.connect():
+            pass
+    except Exception as error:
+        print(f"Could not reach that database ({type(error).__name__}); nothing was changed.")
+        return 1
+
+    print(f"Resetting the {engine.dialect.name} database at {engine.url.host or 'a local file'}...")
     Base.metadata.drop_all(engine)
     init_database(engine)
     app_module.seed_database()
