@@ -12,8 +12,9 @@ from sqlalchemy.pool import NullPool
 from backend.app import database, db_setup
 from backend.app.database import Base, engine
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 postgres_only = pytest.mark.skipif(engine.dialect.name != "postgresql", reason="needs TEST_DATABASE_URL")
 
 

@@ -6,12 +6,13 @@ from fastapi.testclient import TestClient
 
 from backend.app.database import SessionLocal
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 from backend.app.models import models
 from backend.app.orchestration.orchestrator import HospitalOrchestrator
 from backend.app.swarm import approvals, bus, hospital, registry
 from backend.tests.helpers import book, forget_conversations
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 
 
 @pytest.fixture(autouse=True)
@@ -156,7 +157,7 @@ def test_booking_in_chat_wakes_the_follow_up_agent(db):
 
 
 def test_swarm_screens_are_for_staff_only():
-    assert client.get("/api/v1/swarm/tasks").status_code == 401
+    assert client.get("/api/v1/swarm/tasks", headers={"Authorization": ""}).status_code == 401
     patient = client.post("/api/v1/auth/login", json={
         "email": "john.doe@gmail.com", "password": "password123", "session_type": "patient"}).json()
     reply = client.get("/api/v1/swarm/tasks", headers={"Authorization": f"Bearer {patient['access_token']}"})

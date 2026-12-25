@@ -5,6 +5,8 @@ try:
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
     from fastapi.responses import JSONResponse
+    from fastapi import Depends
+    from backend.app.auth.policy import enforce_access
     from sqlalchemy.exc import DataError, IntegrityError, OperationalError
     from backend.app.database import engine, SessionLocal
     from backend.app.db_setup import init_database, seed_session
@@ -20,7 +22,8 @@ try:
     app = FastAPI(
         title="CuraLink Backend",
         description="Clinical Intake Operations Engine",
-        version="1.0.0"
+        version="1.0.0",
+        dependencies=[Depends(enforce_access)],
     )
 
     # CORS Policy configuration

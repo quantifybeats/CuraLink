@@ -6,9 +6,10 @@ from fastapi.testclient import TestClient
 
 from backend.app import clock
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 from backend.tests.helpers import chat, forget_conversations
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 # 20:00 UTC on Friday 1 January is already Saturday 2 January, 01:30, in India.
 LATE_EVENING_UTC = datetime.datetime(2027, 1, 1, 20, 0, tzinfo=datetime.timezone.utc)
 

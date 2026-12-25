@@ -10,13 +10,14 @@ from backend.app.agents import triage_agent
 from backend.app.auth import security
 from backend.app.database import SessionLocal
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 from backend.app.models.models import Appointment, EmergencyCase, HospitalEvent, TraumaQueue
 from backend.app.safety.emergency_rules import detect_emergency
 from backend.app.safety.escalation import escalate_emergency
 from backend.app.safety.output_guard import SAFE_PRE_VISIT, is_safe_patient_text
 from backend.tests.helpers import book, forget_conversations
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 A = "/api/v1/appointments"
 
 

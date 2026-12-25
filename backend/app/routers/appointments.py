@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from backend.app.auth.policy import patient_id_of
+from backend.app.safety.escalation import EMERGENCY_MESSAGE_NO_ALERT
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from pydantic import BaseModel, field_validator
@@ -88,11 +90,24 @@ def create_appointment(appointment: AppointmentCreate, db: Session = Depends(get
     return db_appointment
 
 @router.get("/", response_model=List[AppointmentResponse])
-def get_appointments(db: Session = Depends(get_db)):
-    return db.query(Appointment).all()
+def get_appointments(request: Request, db: Session = Depends(get_db)):
+    visits = db.query(Appointment)
+    mine = patient_id_of(request)
+    if mine:
+        visits = visits.filter(Appointment.patient_id == mine)
+    return visits.order_by(Appointment.id).all()
 
 @router.post("/book-agent", response_model=AgentBookingResponse)
-def book_appointment_agent(payload: AgentBookingRequest, db: Session = Depends(get_db)):
+def book_appointment_agent(payload: AgentBookingRequest, request: Request, db: Session = Depends(get_db)):
+    claims = request.state.claims
+    if claims is None:
+        # Anyone with an emergency is told to call; nothing is saved for an unknown caller.
+        if detect_emergency(payload.message):
+            return {"success": True, "escalated": True, "message": EMERGENCY_MESSAGE_NO_ALERT, "ai_mode": "fallback"}
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Please sign in.")
+    mine = patient_id_of(request)
+    if mine and mine != payload.patient_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only book for yourself.")
     result = run_appointment_agent(db, payload.patient_id, payload.message, payload.message_id)
     if not result["success"]:
         raise HTTPException(

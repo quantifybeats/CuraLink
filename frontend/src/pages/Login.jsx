@@ -46,7 +46,6 @@ export default function Login({ onLogin }) {
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
 
-  const [patients, setPatients] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -78,16 +77,6 @@ export default function Login({ onLogin }) {
   // Fetch profiles from backend
   useEffect(() => {
     async function loadAuthMetadata() {
-      try {
-        const patientsRes = await fetch('/api/v1/appointments/patients');
-        if (patientsRes.ok) {
-          const data = await patientsRes.json();
-          setPatients(data);
-        }
-      } catch (e) {
-        console.error("Could not fetch patients for login list:", e);
-      }
-
       try {
         const doctorsRes = await fetch('/api/v1/appointments/doctors');
         if (doctorsRes.ok) {
@@ -320,6 +309,18 @@ export default function Login({ onLogin }) {
         const newPatient = await response.json();
         setPatientEmail(signupEmail);
         setPatientPassword(signupPassword);
+        // A new account still needs its token before the dashboard can load anything.
+        const login = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: signupEmail, password: signupPassword, session_type: 'patient' }),
+        });
+        if (!login.ok) {
+          setLoading(false);
+          alert("Your account was created. Please sign in.");
+          return;
+        }
+        localStorage.setItem('curalink_token', (await login.json()).access_token);
         setTimeout(() => {
           setLoading(false);
           onLogin({

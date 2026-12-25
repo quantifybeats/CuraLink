@@ -1,8 +1,9 @@
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 
 
 def _chat(message):

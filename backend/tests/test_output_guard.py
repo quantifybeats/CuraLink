@@ -6,9 +6,10 @@ from backend.tests.helpers import book, forget_conversations
 
 from backend.app.agents.rescheduling_agent import generate_delay_sms
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 from backend.app.safety.output_guard import SAFE_PRE_VISIT, is_safe_patient_text
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 
 MEDICINE_ADVICE = "Apply an over-the-counter hydrocortisone cream if tolerated."
 

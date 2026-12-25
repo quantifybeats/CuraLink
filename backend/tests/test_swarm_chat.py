@@ -4,11 +4,12 @@ from fastapi.testclient import TestClient
 
 from backend.app.database import SessionLocal
 from backend.app.main import app
+from backend.tests.helpers import as_staff
 from backend.app.models.models import Appointment, AppointmentStatus, AuditLog
 from backend.app.swarm import registry, tools
 from backend.tests.helpers import appointment_count, book, chat, forget_conversations
 
-client = TestClient(app)
+client = TestClient(app, headers=as_staff())
 
 
 @pytest.fixture(autouse=True)

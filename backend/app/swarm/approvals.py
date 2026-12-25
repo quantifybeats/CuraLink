@@ -1,4 +1,7 @@
-"""Pause for a person. An agent asks here; nothing happens until staff decide."""
+"""Pause for a person. An agent asks here; nothing happens until staff decide.
+
+When must an agent ask? (1) before using up something scarce or hard to take back,
+such as holding blood; (2) when the rules and the AI disagree on how urgent a case is."""
 import datetime
 import json
 

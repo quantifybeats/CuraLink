@@ -16,6 +16,7 @@ if _test_url and urlsplit(_test_url).hostname not in ("localhost", "127.0.0.1", 
     raise RuntimeError("TEST_DATABASE_URL must point to a database on this machine.")
 os.environ["DATABASE_URL"] = _test_url or f"sqlite:///{tempfile.mktemp(suffix='.db')}"
 os.environ.pop("VERCEL", None)
+os.environ["AI_REQUESTS_PER_MINUTE"] = "0"  # the limit has its own test
 os.environ.pop("DB_SCHEMA", None)
 
 if _test_url:

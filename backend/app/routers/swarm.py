@@ -1,13 +1,13 @@
 """What the swarm did, for staff screens."""
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.app.auth.deps import require_staff
+from backend.app.auth.deps import require_roles, require_staff
 from backend.app.database import get_db
-from backend.app.models.models import AgentTask, Approval, AuditLog, HospitalEvent, Patient
-from backend.app.swarm import bus, registry
+from backend.app.models.models import AgentTask, Approval, AuditLog, HospitalEvent, Patient, Staff
+from backend.app.swarm import approvals, bus, registry
 
 router = APIRouter(prefix="/swarm", tags=["Agent swarm"], dependencies=[Depends(require_staff)])
 
@@ -35,6 +35,38 @@ def tasks(limit: int = 30, db: Session = Depends(get_db)):
     return [{"id": e.id, "type": e.event_type, "patient": names.get(e.patient_id), "source": e.agent_name,
              "details": e.details, "at": e.timestamp.isoformat() + "Z", "tasks": by_event.get(e.id, [])}
             for e in events]
+
+
+APPROVERS = ("nurse", "doctor", "trauma", "blood_bank", "admin", "command_center")
+
+
+def _approval(row: Approval, names: dict) -> dict:
+    return {"id": row.id, "kind": row.kind, "summary": row.summary, "status": row.status,
+            "patient": names.get(row.patient_id), "decided_by": row.decided_by,
+            "at": row.created_at.isoformat() + "Z"}
+
+
+@router.get("/approvals")
+def approvals_queue(db: Session = Depends(get_db)):
+    """Waiting requests first, then the latest decisions."""
+    names = {p.id: f"{p.first_name} {p.last_name}" for p in db.query(Patient)}
+    waiting = db.query(Approval).filter(Approval.status == "pending").order_by(Approval.id).all()
+    decided = db.query(Approval).filter(Approval.status != "pending").order_by(Approval.id.desc()).limit(10).all()
+    return [_approval(row, names) for row in waiting + decided]
+
+
+@router.post("/approvals/{approval_id}")
+def decide(approval_id: int, approve: bool, claims: dict = Depends(require_roles(*APPROVERS)),
+           db: Session = Depends(get_db)):
+    staff = db.get(Staff, int(claims["sub"]))
+    who = f"{staff.first_name} {staff.last_name}" if staff else claims["role"]
+    try:
+        row = approvals.decide(db, approval_id, approve, who)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Request not found.")
+    return _approval(row, {})
 
 
 @router.get("/audit")

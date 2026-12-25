@@ -33,3 +33,18 @@ def appointment_count():
         return db.query(Appointment).count()
     finally:
         db.close()
+
+
+def token(sub, role, session_type) -> dict:
+    """Headers for a signed-in caller."""
+    from backend.app.auth.security import create_access_token
+    value = create_access_token({"sub": str(sub), "role": role, "session_type": session_type})
+    return {"Authorization": f"Bearer {value}"}
+
+
+def as_staff(role="admin") -> dict:
+    return token(1, role, "hospital")
+
+
+def as_patient(patient_id) -> dict:
+    return token(patient_id, "patient", "patient")

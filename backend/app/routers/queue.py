@@ -1,5 +1,6 @@
 import datetime
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from backend.app.auth.policy import patient_id_of
 from sqlalchemy.orm import Session
 from typing import List
 from backend.app.database import get_db
@@ -9,8 +10,12 @@ from backend.app.models.models import QueueStatus, Appointment, AppointmentStatu
 router = APIRouter(prefix="/queue", tags=["Queue Intelligence"])
 
 @router.get("/", response_model=List[QueueStatusResponse])
-def get_queue(db: Session = Depends(get_db)):
-    return db.query(QueueStatus).filter(QueueStatus.completed_time == None).order_by(QueueStatus.current_position).all()
+def get_queue(request: Request, db: Session = Depends(get_db)):
+    waiting = db.query(QueueStatus).filter(QueueStatus.completed_time == None)
+    mine = patient_id_of(request)
+    if mine:  # a patient sees their own place, never who else is waiting
+        waiting = waiting.join(Appointment).filter(Appointment.patient_id == mine)
+    return waiting.order_by(QueueStatus.current_position).all()
 
 @router.post("/check-in", response_model=QueueStatusResponse)
 def check_in_patient(appointment_id: int, db: Session = Depends(get_db)):

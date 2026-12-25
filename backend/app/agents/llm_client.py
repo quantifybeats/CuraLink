@@ -14,6 +14,8 @@ import openai
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from backend.app.safety import input_guard, phi
+
 logger = logging.getLogger(__name__)
 
 # Load .env file from the backend directory relative to this file
@@ -136,6 +138,10 @@ def generate_llm_content(system_instruction: str, prompt: str) -> str:
     # patient wait through it again for every later agent step.
     if _degraded.get():
         raise LLMUnavailable("LLM providers already failed during this request.")
+
+    if input_guard.is_instruction_attack(prompt):
+        raise LLMUnavailable("Text that tries to change the instructions is not sent to a model.")
+    prompt = phi.mask(prompt)
 
     budget = _budget.get()
     if budget is not None:
