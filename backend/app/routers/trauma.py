@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from backend.app.auth.deps import require_staff
+from backend.app.swarm import audit
 from sqlalchemy.orm import Session
 from typing import List
 from backend.app.database import get_db
@@ -14,6 +16,19 @@ def get_ambulances(db: Session = Depends(get_db)):
 @router.get("/bays", response_model=List[schemas.ResuscitationBayResponse])
 def get_bays(db: Session = Depends(get_db)):
     return db.query(models.ResuscitationBay).all()
+
+@router.post("/bays/{bay_id}/release", response_model=schemas.ResuscitationBayResponse)
+def release_bay(bay_id: int, claims: dict = Depends(require_staff), db: Session = Depends(get_db)):
+    """The patient has left the bay; the emergency agent may use it again."""
+    bay = db.get(models.ResuscitationBay, bay_id)
+    if not bay:
+        raise HTTPException(status_code=404, detail="Bay not found.")
+    bay.status, bay.patient_name, bay.team_lead, bay.time_in_bay = "Available", None, None, None
+    db.commit()
+    audit.record(db, f"{claims['role']} {claims['sub']}", "release_bay", bay.bed_name)
+    db.refresh(bay)
+    return bay
+
 
 @router.get("/queue", response_model=List[schemas.TraumaQueueResponse])
 def get_queue(db: Session = Depends(get_db)):

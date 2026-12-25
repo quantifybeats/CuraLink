@@ -12,6 +12,7 @@ import LabTechnicianDashboard from './pages/LabTechnicianDashboard';
 import PediatricsDashboard from './pages/PediatricsDashboard';
 import MaternityDashboard from './pages/MaternityDashboard';
 import Login from './pages/Login';
+import SwarmDock from './components/swarm/SwarmDock';
 import ErrorBoundary from './components/ErrorBoundary';
 
 function App() {
@@ -227,6 +228,7 @@ function App() {
             onLogout={handleLogout}
           />
         )}
+        {sessionType === 'hospital' && <SwarmDock role={userRole} />}
       </div>
     </ErrorBoundary>
   );

@@ -10,6 +10,8 @@ const AI_BADGES = {
   unknown: { label: 'AI standby', dot: 'bg-brand-muted', text: 'text-brand-muted', title: 'AI status is confirmed with your first message.' },
 };
 
+const AGENT_NAMES = { triage: 'Triage', booking: 'Booking', reschedule: 'Reschedule', faq: 'Clinic FAQ' };
+
 export default function AgentChat({ onClose, patientId }) {
   const [messages, setMessages] = useState([
     {
@@ -69,7 +71,9 @@ export default function AgentChat({ onClose, patientId }) {
         },
         body: JSON.stringify({
           patient_id: patientId || 1,
-          message: userText
+          message: userText,
+          // lets the server recognise this message if it is sent twice
+          message_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
         }),
       });
 
@@ -83,6 +87,8 @@ export default function AgentChat({ onClose, patientId }) {
           sender: 'bot', 
           text: data.message,
           escalated: Boolean(data.escalated),
+          handoffs: data.handoffs || [],
+          slots: data.slots || [],
           appointment: data.doctor_name ? {
             doctor: data.doctor_name,
             specialty: data.specialty,
@@ -146,6 +152,25 @@ export default function AgentChat({ onClose, patientId }) {
             )}
             
             <div className="max-w-[85%] flex flex-col gap-2">
+              {msg.handoffs?.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1" aria-label="Agents that handled this">
+                  <span className="px-2 py-0.5 rounded-full border border-brand-border text-[9px] font-bold text-brand-muted">
+                    {AGENT_NAMES[msg.handoffs[0].from]}
+                  </span>
+                  {msg.handoffs.map((hop, i) => (
+                    <React.Fragment key={i}>
+                      <ArrowRight className="w-2.5 h-2.5 text-brand-muted" />
+                      <span
+                        title={hop.reason}
+                        className="px-2 py-0.5 rounded-full bg-brand-accent/10 border border-brand-accent/25 text-[9px] font-bold text-brand-accent"
+                      >
+                        {AGENT_NAMES[hop.to]}
+                      </span>
+                    </React.Fragment>
+                  ))}
+                  <span className="basis-full text-[9px] text-brand-muted">{msg.handoffs.at(-1).reason}</span>
+                </div>
+              )}
               <div
                 role={msg.escalated ? 'alert' : undefined}
                 className={`p-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line shadow-sm border ${
@@ -164,6 +189,26 @@ export default function AgentChat({ onClose, patientId }) {
                 )}
                 {msg.text}
               </div>
+
+              {/* Offered times: one tap answers with the number */}
+              {msg.slots?.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  {msg.slots.map((slot) => (
+                    <button
+                      key={slot.number}
+                      type="button"
+                      onClick={() => handleSend(null, String(slot.number))}
+                      disabled={loading || index !== messages.length - 1}
+                      className="text-left px-3 py-2 rounded-xl border border-brand-teal/30 bg-brand-teal/5 hover:bg-brand-teal/15 disabled:opacity-50 disabled:cursor-default cursor-pointer transition-all"
+                    >
+                      <span className="block text-[11px] font-bold text-brand-text">
+                        {slot.number}. {new Date(slot.start_time).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      <span className="block text-[10px] text-brand-muted">{slot.doctor_name} · {slot.specialty}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* High-Fidelity Booking Confirmation Card */}
               {msg.appointment && (

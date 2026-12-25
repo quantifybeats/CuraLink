@@ -12,6 +12,7 @@ from backend.app.swarm import tools
 
 _BLEEDING = ("bleed", "blood", "trauma", "accident", "fracture", "wound", "stab", "gunshot", "crash", "rta")
 EMERGENCY_UNITS = 2
+DRILL_PREFIX, DRILL_PATIENT = "Drill:", "Drill Patient"
 UNIVERSAL_GROUP = "O-"  # the group given when the patient's own is unknown
 
 
@@ -51,7 +52,8 @@ def emergency(ctx: Context) -> str:
     case = ctx.case()
     bay = None
     if not (case and case.assigned_bed):
-        bay = ctx.use("assign_bay", patient_name=ctx.patient_name.title())
+        drill = case and case.chief_complaint.startswith(DRILL_PREFIX)
+        bay = ctx.use("assign_bay", patient_name=DRILL_PATIENT if drill else ctx.patient_name.title())
     if bay and case:
         case.assigned_bed = bay.bed_name
         ctx.db.commit()

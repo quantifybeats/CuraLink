@@ -72,10 +72,11 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
   const [loadingTriage, setLoadingTriage] = useState(false);
 
   // Emergency request state
-  const [ambulanceType, setAmbulanceType] = useState('Cardiac ICU');
   const [dispatchAddress, setDispatchAddress] = useState('123 Cyber Way, Cyberabad');
   const [emergencySymptoms, setEmergencySymptoms] = useState('');
   const [emergencyDispatched, setEmergencyDispatched] = useState(false);
+  const [emergencyReply, setEmergencyReply] = useState('');
+  const [emergencySending, setEmergencySending] = useState(false);
 
   // Settings & History State
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
@@ -571,10 +572,28 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
     }
   };
 
-  const handleEmergencyDispatch = (e) => {
+  const handleEmergencyDispatch = async (e) => {
     e.preventDefault();
-    setEmergencyDispatched(true);
-    alert(`CRITICAL EMERGENCY SENT! Dispatching ${ambulanceType} ambulance to ${dispatchAddress} immediately.`);
+    setEmergencySending(true);
+    try {
+      const res = await fetch('/api/v1/emergency/sos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patient_id: patientData?.id || 1,
+          symptoms: emergencySymptoms,
+          address: dispatchAddress,
+        }),
+      });
+      if (!res.ok) throw new Error('not saved');
+      setEmergencyReply((await res.json()).message);
+    } catch {
+      // Never claim staff were told when they were not.
+      setEmergencyReply('We could not reach the hospital. Call 112 now or go to the nearest emergency room.');
+    } finally {
+      setEmergencySending(false);
+      setEmergencyDispatched(true);
+    }
   };
 
   // 8 quick actions configurations
@@ -591,7 +610,7 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
     { id: 'post_recovery', label: 'Post-Recovery Tracking', desc: 'Medicine intake & follow-ups', icon: Heart, color: 'text-pink-500 bg-pink-500/10' },
     { id: 'reports', label: 'Download Reports', desc: 'Access diagnostic lab diagnostics', icon: Download, color: 'text-emerald-500 bg-emerald-500/10' },
     { id: 'teleconsultation', label: 'Teleconsultation', desc: 'Join mock virtual video consult room', icon: Video, color: 'text-cyan-500 bg-cyan-500/10' },
-    { id: 'emergency', label: 'Emergency Request', desc: 'Immediate cardiac/trauma ambulance dispatch', icon: Siren, color: 'text-red-500 bg-red-500/10 border-red-500/20' }
+    { id: 'emergency', label: 'Emergency Request', desc: 'Alert the hospital trauma team', icon: Siren, color: 'text-red-500 bg-red-500/10 border-red-500/20' }
   ];
 
   return (
@@ -1719,7 +1738,7 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
 
               <div className="flex items-center gap-2 pb-2 border-b border-red-500/15">
                 <ShieldAlert className="w-6 h-6 text-red-500 animate-pulse animate-bounce" />
-                <h3 className="font-black text-sm text-red-700 font-display uppercase tracking-wider">Trauma & Ambulance EOC Dispatch</h3>
+                <h3 className="font-black text-sm text-red-700 font-display uppercase tracking-wider">Emergency Alert</h3>
               </div>
 
               {emergencyDispatched ? (
@@ -1728,36 +1747,26 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
                     <Siren className="w-10 h-10 animate-bounce" />
                   </div>
                   <div>
-                    <h4 className="font-black text-sm text-red-600 uppercase">Ambulance Dispatched!</h4>
-                    <p className="text-[10px] text-brand-muted mt-1.5 leading-relaxed max-w-xs mx-auto">
-                      A **{ambulanceType}** vehicle is en route to **{dispatchAddress}**. ETA is currently **6 minutes**. Emergency response coordinates logged in hospital EOC room.
+                    <h4 className="font-black text-sm text-red-600 uppercase">Call 112 now</h4>
+                    <p role="alert" className="text-[11px] text-brand-text font-semibold mt-1.5 leading-relaxed max-w-xs mx-auto">
+                      {emergencyReply}
                     </p>
                   </div>
                   <button 
                     onClick={() => setEmergencyDispatched(false)}
                     className="px-4 py-1.5 border border-red-500/30 text-red-600 rounded-xl hover:bg-red-500 hover:text-white transition font-bold"
                   >
-                    Cancel Request
+                    Back
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleEmergencyDispatch} className="space-y-3.5">
-                  <div className="space-y-1">
-                    <label className="font-black text-red-700 block uppercase">Select Emergency Vehicle Type</label>
-                    <select 
-                      value={ambulanceType}
-                      onChange={(e) => setAmbulanceType(e.target.value)}
-                      className="w-full p-2 bg-brand-card border border-red-500/25 rounded-xl font-bold focus:outline-none text-brand-text"
-                    >
-                      <option value="Basic Life Support (BLS)">Basic Life Support (BLS) - Non-ICU</option>
-                      <option value="Advanced Life Support (ALS)">Advanced Life Support (ALS) - ICU Paramedic</option>
-                      <option value="Cardiac ICU Unit">Cardiac ICU Care Ambulance</option>
-                      <option value="Neonatal ICU Unit">Neonatal NICU Care Ambulance</option>
-                    </select>
-                  </div>
+                  <p className="text-[11px] font-bold text-red-700">
+                    In danger now? Call 112. This button alerts the hospital team; it does not send an ambulance.
+                  </p>
 
                   <div className="space-y-1">
-                    <label className="font-black text-red-700 block uppercase">Dispatch GPS/Street Address</label>
+                    <label className="font-black text-red-700 block uppercase">Where you are</label>
                     <input 
                       type="text"
                       required
@@ -1781,9 +1790,10 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
 
                   <button 
                     type="submit"
+                    disabled={emergencySending}
                     className="w-full py-2 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl shadow-lg shadow-red-500/20 transition active:scale-97 text-center uppercase tracking-wider cursor-pointer"
                   >
-                    DISPATCH AMBULANCE IMMEDIATELY
+                    {emergencySending ? 'Alerting…' : 'Alert the hospital now'}
                   </button>
                 </form>
               )}

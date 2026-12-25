@@ -6,8 +6,12 @@ from sqlalchemy.orm import Session
 
 from backend.app.auth.deps import require_roles, require_staff
 from backend.app.database import get_db
-from backend.app.models.models import AgentTask, Approval, AuditLog, HospitalEvent, Patient, Staff
-from backend.app.swarm import approvals, bus, evaluation, registry
+from backend.app.models.models import (
+    AgentTask, Approval, AuditLog, EmergencyCase, HospitalEvent, Patient, ResuscitationBay, Staff,
+)
+from backend.app.orchestration.orchestrator import HospitalOrchestrator
+from backend.app.swarm import approvals, audit, bus, evaluation, registry
+from backend.app.swarm.hospital import DRILL_PATIENT, DRILL_PREFIX
 
 router = APIRouter(prefix="/swarm", tags=["Agent swarm"], dependencies=[Depends(require_staff)])
 
@@ -69,13 +73,29 @@ def decide(approval_id: int, approve: bool, claims: dict = Depends(require_roles
     return _approval(row, {})
 
 
+@router.post("/drill")
+def drill(claims: dict = Depends(require_staff), db: Session = Depends(get_db)):
+    """A practice emergency, so staff can watch the swarm. Frees the last drill's bay first."""
+    db.query(ResuscitationBay).filter(ResuscitationBay.patient_name == DRILL_PATIENT).update(
+        {"status": "Available", "patient_name": None, "time_in_bay": None})
+    case = EmergencyCase(chief_complaint=f"{DRILL_PREFIX} road accident with heavy bleeding",
+                         severity_level="critical", status="drill")
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+    audit.record(db, f"{claims['role']} {claims['sub']}", "drill", f"EmergencyCase {case.id}")
+    HospitalOrchestrator(db).emit_event("EMERGENCY_CASE_CREATED", details="Practice drill started",
+                                        context={"case_id": case.id})
+    return {"case_id": case.id}
+
+
 @router.get("/eval")
 def safety_score():
     return evaluation.run()
 
 
 @router.get("/audit")
-def audit_log(limit: int = 50, db: Session = Depends(get_db)):
+def audit_log_rows(limit: int = 50, db: Session = Depends(get_db)):
     rows = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(min(limit, 200)).all()
     return [{"id": r.id, "actor": r.actor, "action": r.action, "target": r.target, "details": r.details,
              "at": r.created_at.isoformat() + "Z"} for r in rows]

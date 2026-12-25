@@ -125,13 +125,24 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
                 <div key={i} className="p-3 bg-brand-bg rounded-xl border border-brand-border">
                   <div className="flex justify-between items-start mb-2">
                     <span className="font-black text-white text-sm">{bay.bed_name}</span>
-                    <span className="text-[9px] bg-red-500/20 text-red-400 border border-red-500/30 px-1.5 py-0.5 rounded font-bold animate-pulse">{bay.status}</span>
+                    <span className={`text-[9px] border px-1.5 py-0.5 rounded font-bold ${bay.status === 'Available' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-red-500/20 text-red-400 border-red-500/30 animate-pulse'}`}>{bay.status}</span>
                   </div>
                   <div className="space-y-1 mt-3">
-                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Patient:</span> <span className="text-white font-bold">{bay.patient_name}</span></div>
-                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Lead:</span> <span className="text-brand-teal font-bold">{bay.team_lead}</span></div>
-                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Time:</span> <span className="text-amber-500 font-mono font-bold">{bay.time_in_bay}</span></div>
+                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Patient:</span> <span className="text-white font-bold">{bay.patient_name || '—'}</span></div>
+                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Lead:</span> <span className="text-brand-teal font-bold">{bay.team_lead || '—'}</span></div>
+                    <div className="text-[10px] flex justify-between"><span className="text-brand-muted">Time:</span> <span className="text-amber-500 font-mono font-bold">{bay.time_in_bay || '—'}</span></div>
                   </div>
+                  {bay.status !== 'Available' && (
+                    <button
+                      type="button"
+                      onClick={() => fetch(`/api/v1/trauma/bays/${bay.id}/release`, { method: 'POST' })
+                        .then((res) => res.ok && res.json())
+                        .then((freed) => freed && setActiveResus((list) => list.map((item) => (item.id === freed.id ? freed : item))))}
+                      className="mt-2 w-full text-[10px] font-bold py-1 rounded-lg border border-brand-border text-brand-muted hover:text-white cursor-pointer"
+                    >
+                      Free this bay
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

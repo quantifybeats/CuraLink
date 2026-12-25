@@ -1,0 +1,99 @@
+/* Agent swarm screen: glass panels over a soft field, in the app's own colours. */
+.swarm-root {
+  --ok: var(--brand-teal);
+  --run: var(--brand-accent);
+  --wait: #F59E0B;
+  --bad: #EF4444;
+  --glass: color-mix(in srgb, var(--brand-card) 68%, transparent);
+  --edge: color-mix(in srgb, var(--brand-text) 10%, transparent);
+  position: fixed; inset: 0; z-index: 90; overflow-y: auto; color: var(--brand-text);
+  background:
+    radial-gradient(60rem 40rem at 12% -8%, color-mix(in srgb, var(--brand-accent) 22%, transparent), transparent 70%),
+    radial-gradient(50rem 36rem at 100% 100%, color-mix(in srgb, var(--brand-teal) 20%, transparent), transparent 70%),
+    var(--brand-bg);
+  animation: swarm-in .35s ease-out both;
+}
+.swarm-wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 48px; }
+.swarm-glass {
+  background: var(--glass); border: 1px solid var(--edge); border-radius: 22px;
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 24px 50px -28px color-mix(in srgb, var(--brand-accent) 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent);
+}
+.swarm-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -.035em;
+  font-size: clamp(1.9rem, 4.6vw, 3.4rem); line-height: 1; margin: 0; }
+.swarm-title em { font-style: normal; font-weight: 300; color: var(--brand-muted); }
+.swarm-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-radius: 16px; }
+.swarm-tab { border: 0; border-radius: 11px; padding: 8px 14px; font-size: 12px; font-weight: 700; cursor: pointer;
+  background: transparent; color: var(--brand-muted); transition: all .2s; }
+.swarm-tab[aria-selected="true"] { background: var(--brand-accent); color: #fff;
+  box-shadow: 0 10px 20px -10px var(--brand-accent); }
+.swarm-btn { border: 1px solid var(--edge); background: var(--glass); color: var(--brand-text); cursor: pointer;
+  border-radius: 12px; padding: 9px 14px; font-size: 12px; font-weight: 700; transition: transform .15s; }
+.swarm-btn:hover { transform: translateY(-1px); }
+.swarm-btn:disabled { opacity: .5; cursor: default; }
+.swarm-btn.primary { background: var(--brand-teal); border-color: transparent; color: #04201d; }
+.swarm-btn.danger { color: var(--bad); }
+
+/* The stage: an event in the middle, the agents it can wake around it. */
+.swarm-stage { position: relative; height: 470px; overflow: hidden; perspective: 1100px; }
+.swarm-floor { position: absolute; inset: 0; transform: rotateX(12deg); transform-style: preserve-3d; }
+.swarm-ring { position: absolute; left: 50%; top: 50%; border: 1px dashed var(--edge); border-radius: 50%;
+  transform: translate(-50%, -50%); animation: swarm-spin 60s linear infinite; }
+.swarm-beams { position: absolute; inset: 0; width: 100%; height: 100%; }
+.swarm-beams line { stroke: var(--edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.swarm-beams line.lit { stroke: var(--beam); stroke-width: 2.5; stroke-dasharray: 8 7;
+  animation: swarm-flow .7s linear infinite; }
+.swarm-node { position: absolute; transform: translate(-50%, -50%); width: 118px; text-align: center; }
+.swarm-orb { --tone: var(--brand-muted); width: 76px; height: 76px; margin: 0 auto 8px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--tone);
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, #fff 75%, transparent), var(--glass) 62%);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  box-shadow: 0 18px 26px -14px color-mix(in srgb, var(--tone) 80%, transparent),
+    inset -6px -8px 16px color-mix(in srgb, var(--tone) 16%, transparent);
+  animation: swarm-float 6s ease-in-out infinite; }
+.swarm-node.awake .swarm-orb { animation: swarm-float 6s ease-in-out infinite, swarm-wake 1.6s ease-out infinite; }
+.swarm-name { font-family: var(--font-display); font-weight: 700; font-size: 13px; }
+.swarm-state { font-size: 10px; font-weight: 700; text-transform: capitalize; color: var(--brand-muted); }
+.swarm-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 168px; height: 168px;
+  border-radius: 50%; display: grid; place-content: center; text-align: center; padding: 14px;
+  background: radial-gradient(circle at 35% 25%, color-mix(in srgb, var(--brand-accent) 26%, var(--brand-card)), var(--brand-card) 72%);
+  box-shadow: 0 30px 60px -24px var(--brand-accent), inset 0 0 0 1px var(--edge); }
+.swarm-core strong { font-family: var(--font-display); font-size: 15px; line-height: 1.15; text-transform: capitalize; }
+.swarm-core span { font-size: 10px; color: var(--brand-muted); margin-top: 4px; }
+
+.swarm-row { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
+  color: inherit; border-radius: 14px; padding: 10px 12px; cursor: pointer; animation: swarm-in .3s ease-out both; }
+.swarm-row:hover { background: var(--brand-hover); }
+.swarm-row[aria-pressed="true"] { border-color: var(--brand-accent); background: var(--brand-hover); }
+.swarm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.swarm-chip { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 10px; font-weight: 800;
+  border: 1px solid var(--edge); text-transform: capitalize; }
+.swarm-muted { color: var(--brand-muted); font-size: 11px; }
+.swarm-dial { width: 190px; height: 190px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--brand-teal) calc(var(--score) * 1%), var(--edge) 0); }
+.swarm-dial > div { width: 150px; height: 150px; border-radius: 50%; background: var(--brand-card);
+  display: grid; place-content: center; text-align: center; font-family: var(--font-display); }
+
+.swarm-dock { position: fixed; left: 20px; bottom: 20px; z-index: 80; display: flex; align-items: center; gap: 8px;
+  border: 0; border-radius: 999px; padding: 12px 18px; cursor: pointer; color: #fff; font-size: 12px; font-weight: 800;
+  background: linear-gradient(135deg, var(--brand-accent), var(--brand-teal));
+  box-shadow: 0 18px 30px -14px var(--brand-accent); }
+.swarm-badge { background: #F59E0B; color: #1c1300; border-radius: 999px; padding: 1px 7px; font-size: 11px; }
+
+@keyframes swarm-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes swarm-flow { to { stroke-dashoffset: -15; } }
+@keyframes swarm-float { 50% { translate: 0 -6px; } }
+@keyframes swarm-spin { to { rotate: 360deg; } }
+@keyframes swarm-wake { from { outline: 2px solid color-mix(in srgb, var(--tone) 70%, transparent); outline-offset: 0; }
+  to { outline: 2px solid transparent; outline-offset: 16px; } }
+
+@media (max-width: 640px) {
+  .swarm-stage { height: 400px; }
+  .swarm-node { width: 84px; }
+  .swarm-orb { width: 54px; height: 54px; }
+  .swarm-core { width: 118px; height: 118px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swarm-root *, .swarm-root { animation: none !important; transition: none !important; }
+}

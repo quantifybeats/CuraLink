@@ -74,3 +74,28 @@ def test_evaluation_reports_a_wrong_answer_as_a_failure(monkeypatch):
 def test_swallowing_a_lot_of_pills_is_an_emergency(message, emergency):
     from backend.app.safety.emergency_rules import detect_emergency
     assert (detect_emergency(message) is not None) is emergency
+
+
+def test_drills_can_be_repeated_without_filling_the_resus_bays():
+    for bay in client.get("/api/v1/trauma/bays", headers=as_staff()).json():  # earlier tests filled them
+        assert client.post(f"/api/v1/trauma/bays/{bay['id']}/release", headers=as_staff("trauma")).status_code == 200
+    db = SessionLocal()
+    try:
+        bays = []
+        for _ in range(4):
+            reply = client.post("/api/v1/swarm/drill", headers=as_staff("nurse"))
+            assert reply.status_code == 200, reply.text
+            db.expire_all()
+            bays.append(db.get(models.EmergencyCase, reply.json()["case_id"]).assigned_bed)
+        assert all(bays), bays
+        assert db.query(models.ResuscitationBay).filter_by(patient_name="Drill Patient").count() == 1
+    finally:
+        db.close()
+
+
+def test_a_released_bay_is_free_again():
+    bay = client.get("/api/v1/trauma/bays", headers=as_staff()).json()[0]
+    assert client.post(f"/api/v1/trauma/bays/{bay['id']}/release", headers=as_patient(ME)).status_code == 403
+    freed = client.post(f"/api/v1/trauma/bays/{bay['id']}/release", headers=as_staff("nurse")).json()
+    assert freed["status"] == "Available" and freed["patient_name"] is None
+    assert client.post("/api/v1/trauma/bays/999999/release", headers=as_staff("nurse")).status_code == 404
