@@ -8,6 +8,7 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
   const [incomingAmbulances, setIncomingAmbulances] = useState([]);
   const [activeResus, setActiveResus] = useState([]);
   const [traumaQueue, setTraumaQueue] = useState([]);
+  const [oNegativeUnits, setONegativeUnits] = useState(null);
 
   const fetchData = async () => {
     try {
@@ -17,6 +18,11 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
       if (ambRes.ok) setIncomingAmbulances(await ambRes.json());
       if (resusRes.ok) setActiveResus(await resusRes.json());
       if (queueRes.ok) setTraumaQueue(await queueRes.json());
+      const bloodRes = await fetch('/api/v1/blood-bank/inventory');
+      if (bloodRes.ok) {
+        const oNegative = (await bloodRes.json()).find((row) => row.blood_group === 'O-');
+        setONegativeUnits(oNegative ? oNegative.units_available : 0);
+      }
     } catch (err) {
       console.error(err);
     }
@@ -68,19 +74,19 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
           <div className="grid grid-cols-4 gap-3">
             <div className="bg-[#1A1A1A] p-3 rounded-xl border border-red-500/20 flex flex-col justify-between">
               <span className="text-[9px] text-red-400 font-bold uppercase tracking-wider flex items-center gap-1"><Ambulance className="w-3 h-3"/> En Route</span>
-              <span className="text-2xl font-black text-white font-mono mt-1">2</span>
+              <span className="text-2xl font-black text-white font-mono mt-1">{incomingAmbulances.length}</span>
             </div>
             <div className="bg-[#1A1A1A] p-3 rounded-xl border border-amber-500/20 flex flex-col justify-between">
               <span className="text-[9px] text-amber-400 font-bold uppercase tracking-wider flex items-center gap-1"><ActivitySquare className="w-3 h-3"/> Triage Queue</span>
-              <span className="text-2xl font-black text-white font-mono mt-1">14</span>
+              <span className="text-2xl font-black text-white font-mono mt-1">{traumaQueue.length}</span>
             </div>
             <div className="bg-[#1A1A1A] p-3 rounded-xl border border-emerald-500/20 flex flex-col justify-between">
-              <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1"><Stethoscope className="w-3 h-3"/> Free Beds</span>
-              <span className="text-2xl font-black text-white font-mono mt-1">4 <span className="text-sm text-brand-muted">/ 20</span></span>
+              <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1"><Stethoscope className="w-3 h-3"/> Free Bays</span>
+              <span className="text-2xl font-black text-white font-mono mt-1">{activeResus.filter((bay) => bay.status === 'Available').length} <span className="text-sm text-brand-muted">/ {activeResus.length}</span></span>
             </div>
             <div className="bg-[#1A1A1A] p-3 rounded-xl border border-blue-500/20 flex flex-col justify-between">
               <span className="text-[9px] text-blue-400 font-bold uppercase tracking-wider flex items-center gap-1"><Droplet className="w-3 h-3"/> O- Blood</span>
-              <span className="text-2xl font-black text-white font-mono mt-1">12 <span className="text-sm text-brand-muted">units</span></span>
+              <span className="text-2xl font-black text-white font-mono mt-1">{oNegativeUnits ?? '—'} <span className="text-sm text-brand-muted">units</span></span>
             </div>
           </div>
 

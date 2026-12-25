@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Pill, Search, Clock, CheckCircle2, ArrowRight, Truck, MapPin, Package, LogOut, Info } from 'lucide-react';
+import SampleDataNote from '../components/SampleDataNote';
 
 function PharmacistDashboard({ user, onNavigate, onLogout }) {
   // Mock Data for Deliveries
@@ -127,6 +128,7 @@ function PharmacistDashboard({ user, onNavigate, onLogout }) {
   return (
     <div className="min-h-screen bg-brand-bg flex flex-col">
       {/* Header */}
+      <SampleDataNote what="the prescriptions and stock" />
       <header className="bg-brand-card border-b border-brand-border px-4 py-2.5 flex justify-between items-center z-10 sticky top-0">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-brand-teal/10 border border-brand-teal/20">

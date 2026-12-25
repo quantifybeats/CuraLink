@@ -3,6 +3,7 @@ import {
   Sparkles, TrendingUp, AlertTriangle, ShieldAlert, Cpu, Activity, Clock, Users,
   CheckCircle, ArrowRight, Play, Server, Layers, HelpCircle
 } from 'lucide-react';
+import SampleDataNote from '../components/SampleDataNote';
 
 export default function AiCommandCenter({ user, onLogout, onNavigate }) {
   // Recommendation state
@@ -77,6 +78,7 @@ export default function AiCommandCenter({ user, onLogout, onNavigate }) {
       <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.01)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.01)_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none" style={{ maskImage: 'radial-gradient(ellipse at center, black, transparent 80%)', WebkitMaskImage: 'radial-gradient(ellipse at center, black, transparent 80%)' }} />
 
       {/* Header bar */}
+      <SampleDataNote what="the charts, loads and recommendations" />
       <header className="border-b border-brand-border bg-brand-card/80 backdrop-blur px-4 py-3 flex justify-between items-center z-10">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/30 animate-pulse">

@@ -35,3 +35,4 @@ CuraLink-main/
 .freebuff/
 frontend/.next/
 .superpowers/
+!.env.example
