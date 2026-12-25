@@ -37,14 +37,12 @@ export default function Login({ onLogin }) {
   const [showHospitalPassword, setShowHospitalPassword] = useState(false);
 
   // Patient & Hospital Sign Up fields
-  const [signupType, setSignupType] = useState('patient'); // 'patient' | 'hospital'
   const [signupFirstName, setSignupFirstName] = useState('');
   const [signupLastName, setSignupLastName] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPhone, setSignupPhone] = useState('');
   const [signupDob, setSignupDob] = useState('1990-01-01');
   const [signupGender, setSignupGender] = useState('Male');
-  const [signupStaffRole, setSignupStaffRole] = useState('doctor');
   const [signupPassword, setSignupPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
 
@@ -125,17 +123,17 @@ export default function Login({ onLogin }) {
   ];
 
   const staffAccounts = {
-    'richard@gmail.com': { name: 'Dr. Richard', email: 'richard@gmail.com', role: 'doctor', password: '123' },
-    'emily@gmail.com': { name: 'Nurse Emily', email: 'emily@gmail.com', role: 'nurse', password: '123' },
-    'scott@gmail.com': { name: 'Receptionist Michael Scott', email: 'scott@gmail.com', role: 'receptionist', password: '123' },
-    'michael@gmail.com': { name: 'Pharmacist Michael', email: 'michael@gmail.com', role: 'pharmacist', password: '123' },
-    'angela@gmail.com': { name: 'Operations Admin Angela', email: 'angela@gmail.com', role: 'admin', password: '123' },
-    'jessica@gmail.com': { name: 'Dr. Jessica Davis (Head of Hospital)', email: 'jessica@gmail.com', role: 'command_center', password: '123' },
-    'sarah@gmail.com': { name: 'Dr. Sarah (Trauma)', email: 'sarah@gmail.com', role: 'trauma', password: '123' },
-    'bloodbank@gmail.com': { name: 'Dr. Admin (Blood Bank)', email: 'bloodbank@gmail.com', role: 'blood_bank', password: '123' },
-    'marcus@gmail.com': { name: 'Marcus Vance (Lab Tech)', email: 'marcus@gmail.com', role: 'lab_tech', password: '123' },
-    'pediatrics@gmail.com': { name: 'Dr. Emily (Pediatrics)', email: 'pediatrics@gmail.com', role: 'pediatrics', password: '123' },
-    'maternity@gmail.com': { name: 'Dr. Olivia (Maternity)', email: 'maternity@gmail.com', role: 'maternity', password: '123' }
+    'richard@gmail.com': { name: 'Dr. Richard', email: 'richard@gmail.com', role: 'doctor', password: 'password123' },
+    'emily@gmail.com': { name: 'Nurse Emily', email: 'emily@gmail.com', role: 'nurse', password: 'password123' },
+    'scott@gmail.com': { name: 'Receptionist Michael Scott', email: 'scott@gmail.com', role: 'receptionist', password: 'password123' },
+    'michael@gmail.com': { name: 'Pharmacist Michael', email: 'michael@gmail.com', role: 'pharmacist', password: 'password123' },
+    'angela@gmail.com': { name: 'Operations Admin Angela', email: 'angela@gmail.com', role: 'admin', password: 'password123' },
+    'jessica@gmail.com': { name: 'Dr. Jessica Davis (Head of Hospital)', email: 'jessica@gmail.com', role: 'command_center', password: 'password123' },
+    'sarah@gmail.com': { name: 'Dr. Sarah (Trauma)', email: 'sarah@gmail.com', role: 'trauma', password: 'password123' },
+    'bloodbank@gmail.com': { name: 'Dr. Admin (Blood Bank)', email: 'bloodbank@gmail.com', role: 'blood_bank', password: 'password123' },
+    'marcus@gmail.com': { name: 'Marcus Vance (Lab Tech)', email: 'marcus@gmail.com', role: 'lab_tech', password: 'password123' },
+    'pediatrics@gmail.com': { name: 'Dr. Emily (Pediatrics)', email: 'pediatrics@gmail.com', role: 'pediatrics', password: 'password123' },
+    'maternity@gmail.com': { name: 'Dr. Olivia (Maternity)', email: 'maternity@gmail.com', role: 'maternity', password: 'password123' }
   };
 
 
@@ -170,23 +168,12 @@ export default function Login({ onLogin }) {
       console.error(err);
     }
     
-    // Offline fallback
     setLoading(false);
-    onLogin({
-      sessionType: 'patient',
-      role: 'patient',
-      user: {
-        id: Math.floor(Math.random() * 1000),
-        first_name: patient.name.split(' ')[0],
-        last_name: patient.name.split(' ')[1] || '',
-        email: patient.email,
-        medical_record_number: patient.mrn,
-      }
-    });
+    alert("Demo patient login failed. Please try again.");
   };
 
   const handleQuickStaffLogin = async (staff) => {
-    const staffPwd = staffAccounts[staff.email]?.password || '123';
+    const staffPwd = staffAccounts[staff.email]?.password || 'password123';
     setHospitalEmail(staff.email);
     setHospitalRole(staff.role);
     setHospitalPassword(staffPwd);
@@ -217,18 +204,8 @@ export default function Login({ onLogin }) {
       console.error(err);
     }
     
-    const account = staffAccounts[staff.email];
-    if (account) {
-      setLoading(false);
-      onLogin({
-        sessionType: 'hospital',
-        role: account.role,
-        user: { email: account.email, name: account.name },
-      });
-    } else {
-      setLoading(false);
-      alert("Demo staff login failed.");
-    }
+    setLoading(false);
+    alert("Demo staff login failed. Please try again.");
   };
 
   const handlePatientSubmit = async (e) => {
@@ -310,24 +287,8 @@ export default function Login({ onLogin }) {
       console.error("Hospital login request failed:", err);
     }
 
-    // Evaluate against valid staff accounts map
-    const account = staffAccounts[cleanEmail];
-    if (account && account.password === hospitalPassword) {
-      if (account.role !== hospitalRole) {
-        setLoading(false);
-        alert(`Invalid credentials for the selected role. This account is registered as a ${account.role.toUpperCase()}.`);
-        return;
-      }
-      setLoading(false);
-      onLogin({
-        sessionType: 'hospital',
-        role: account.role,
-        user: { email: account.email, name: account.name },
-      });
-    } else {
-      setLoading(false);
-      alert("Invalid staff email, role, or password. Access is restricted to authorized hospital staff accounts.");
-    }
+    setLoading(false);
+    alert("Invalid staff email, role, or password. Access is restricted to authorized hospital staff accounts.");
   };
 
   const handlePatientSignUp = async (e) => {
@@ -375,72 +336,7 @@ export default function Login({ onLogin }) {
     } catch (e) {
       console.error(e);
       setLoading(false);
-      // Fallback for demo environments if backend isn't connected yet
-      const fallbackPatient = {
-        id: 100 + Math.floor(Math.random() * 900),
-        first_name: signupFirstName,
-        last_name: signupLastName,
-        email: signupEmail,
-        phone_number: signupPhone,
-        date_of_birth: signupDob,
-        gender: signupGender,
-        medical_record_number: 'MRN-' + Math.floor(100000 + Math.random() * 900000)
-      };
-      setTimeout(() => {
-        setLoading(false);
-        onLogin({
-          sessionType: 'patient',
-          role: 'patient',
-          user: fallbackPatient
-        });
-      }, 1200);
-    }
-  };
-  const handleHospitalSignUp = async (e) => {
-    e.preventDefault();
-    if (!signupFirstName.trim() || !signupLastName.trim() || !signupEmail.trim() || !signupPassword.trim()) {
-      alert("Please fill out all required fields.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const response = await fetch('/api/v1/auth/register-staff', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          first_name: signupFirstName,
-          last_name: signupLastName,
-          email: signupEmail,
-          role: signupStaffRole,
-          password: signupPassword,
-        }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        localStorage.setItem('curalink_token', data.access_token);
-        setHospitalEmail(signupEmail);
-        setHospitalPassword(signupPassword);
-        setLoading(false);
-        onLogin({
-          sessionType: 'hospital',
-          role: data.role,
-          user: data.user,
-        });
-      } else {
-        const errorData = await response.json();
-        setLoading(false);
-        alert(errorData.detail || "Staff registration failed.");
-      }
-    } catch (err) {
-      console.error(err);
-      setLoading(false);
-      onLogin({
-        sessionType: 'hospital',
-        role: signupStaffRole,
-        user: { email: signupEmail, name: `${signupFirstName} ${signupLastName}` }
-      });
+      alert("Unable to reach the registration service. Please try again.");
     }
   };
 
@@ -815,35 +711,10 @@ export default function Login({ onLogin }) {
                       </p>
                     </div>
 
-                    {/* Patient vs Hospital Staff Toggle for Signup */}
-                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-brand-bg border border-brand-border rounded-xl mb-6">
-                      <button
-                        type="button"
-                        onClick={() => setSignupType('patient')}
-                        className={`py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          signupType === 'patient'
-                            ? 'bg-brand-card text-brand-text shadow-sm border border-brand-border'
-                            : 'text-brand-muted hover:text-brand-text'
-                        }`}
-                      >
-                        <HeartPulse className={`w-3.5 h-3.5 ${signupType === 'patient' ? 'text-brand-teal' : 'text-brand-muted'}`} />
-                        Patient
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSignupType('hospital')}
-                        className={`py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          signupType === 'hospital'
-                            ? 'bg-brand-card text-brand-text shadow-sm border border-brand-border'
-                            : 'text-brand-muted hover:text-brand-text'
-                        }`}
-                      >
-                        <Stethoscope className={`w-3.5 h-3.5 ${signupType === 'hospital' ? 'text-brand-accent' : 'text-brand-muted'}`} />
-                        Hospital Staff
-                      </button>
-                    </div>
+                    <p className="text-[10px] text-brand-muted text-center font-semibold mb-5">
+                      Patient sign-up only. Staff accounts are created by a hospital administrator.
+                    </p>
 
-                    {signupType === 'patient' && (
                     <form onSubmit={handlePatientSignUp} className="space-y-3.5">
                       <div className="grid grid-cols-2 gap-3.5">
                         <div className="space-y-1">
@@ -947,103 +818,6 @@ export default function Login({ onLogin }) {
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </form>
-                    )}
-
-                    {signupType === 'hospital' && (
-                    <form onSubmit={handleHospitalSignUp} className="space-y-3.5">
-                      <div className="grid grid-cols-2 gap-3.5">
-                        <div className="space-y-1">
-                          <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">First Name</label>
-                          <input
-                            type="text"
-                            required
-                            value={signupFirstName}
-                            onChange={(e) => setSignupFirstName(e.target.value)}
-                            placeholder="Richard"
-                            className="w-full px-3 py-2 bg-brand-bg/50 border border-brand-border focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20 rounded-xl text-xs focus:outline-none text-brand-text placeholder-brand-muted/70 font-semibold transition-all"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">Last Name</label>
-                          <input
-                            type="text"
-                            required
-                            value={signupLastName}
-                            onChange={(e) => setSignupLastName(e.target.value)}
-                            placeholder="Patel"
-                            className="w-full px-3 py-2 bg-brand-bg/50 border border-brand-border focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20 rounded-xl text-xs focus:outline-none text-brand-text placeholder-brand-muted/70 font-semibold transition-all"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">Email Address</label>
-                        <div className="relative">
-                          <input
-                            type="email"
-                            required
-                            value={signupEmail}
-                            onChange={(e) => setSignupEmail(e.target.value)}
-                            placeholder="richard.patel@mediflow.com"
-                            className="w-full pl-9 pr-4 py-2 bg-brand-bg/50 border border-brand-border focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20 rounded-xl text-xs focus:outline-none text-brand-text placeholder-brand-muted/70 font-semibold transition-all"
-                          />
-                          <Mail className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3.5">
-                        <div className="space-y-1">
-                          <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">Access Role</label>
-                          <select
-                            value={signupStaffRole}
-                            onChange={(e) => setSignupStaffRole(e.target.value)}
-                            className="w-full px-3 py-2 bg-brand-bg/50 border border-brand-border focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20 rounded-xl text-xs focus:outline-none text-brand-text font-semibold cursor-pointer"
-                          >
-                            <option value="doctor">Doctor</option>
-                            <option value="nurse">Nurse</option>
-                            <option value="receptionist">Receptionist</option>
-                            <option value="pharmacist">Pharmacist</option>
-                            <option value="admin">Operations Admin</option>
-                            <option value="command_center">Head of Hospital (AI Command Center)</option>
-                            <option value="trauma">Trauma / Emergency</option>
-                            <option value="blood_bank">Blood Bank</option>
-                            <option value="lab_tech">Lab Technician</option>
-                            <option value="pediatrics">Pediatrics</option>
-                            <option value="maternity">Maternity & Obstetrics</option>
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[9px] text-brand-muted font-bold uppercase tracking-wider block">Security Password</label>
-                          <div className="relative">
-                            <input
-                              type={showSignupPassword ? "text" : "password"}
-                              required
-                              value={signupPassword}
-                              onChange={(e) => setSignupPassword(e.target.value)}
-                              placeholder="Create a password"
-                              className="w-full pl-9 pr-10 py-2 bg-brand-bg/50 border border-brand-border focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20 rounded-xl text-xs focus:outline-none text-brand-text placeholder-brand-muted/70 font-semibold transition-all"
-                            />
-                            <Lock className="w-3.5 h-3.5 text-brand-muted absolute left-3 top-3" />
-                            <button
-                              type="button"
-                              onClick={() => setShowSignupPassword(!showSignupPassword)}
-                              className="absolute right-3 top-2.5 text-brand-muted hover:text-brand-text cursor-pointer"
-                            >
-                              {showSignupPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        className="w-full py-3 bg-brand-accent hover:opacity-90 text-white rounded-xl font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-98 mt-4"
-                      >
-                        Register Staff Account
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </form>
-                    )}
 
                     <div className="text-center pt-2">
                       <span className="text-[10px] text-brand-muted">

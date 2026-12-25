@@ -138,6 +138,18 @@ try:
                     ("Michael", "Pharmacist", "michael.rx@mediflow.com", StaffRole.pharmacist, "General Medicine"),
                     ("Angela", "Martin", "angela.m@mediflow.com", StaffRole.admin, "General Medicine"),
                     ("Dr. Jessica", "Davis", "jessica.davis@mediflow.com", StaffRole.command_center, "General Medicine"),
+                    # Quick-login demo accounts shown on the login page
+                    ("Dr. Richard", "", "richard@gmail.com", StaffRole.doctor, "General Medicine"),
+                    ("Nurse Emily", "", "emily@gmail.com", StaffRole.nurse, "General Medicine"),
+                    ("Receptionist Michael", "Scott", "scott@gmail.com", StaffRole.receptionist, "General Medicine"),
+                    ("Pharmacist Michael", "", "michael@gmail.com", StaffRole.pharmacist, "General Medicine"),
+                    ("Operations Admin", "Angela", "angela@gmail.com", StaffRole.admin, "General Medicine"),
+                    ("Dr. Jessica Davis", "(Head of Hospital)", "jessica@gmail.com", StaffRole.command_center, "General Medicine"),
+                    ("Dr. Sarah", "(Trauma)", "sarah@gmail.com", StaffRole.trauma, "General Medicine"),
+                    ("Dr. Admin", "(Blood Bank)", "bloodbank@gmail.com", StaffRole.blood_bank, "General Medicine"),
+                    ("Marcus Vance", "(Lab Tech)", "marcus@gmail.com", StaffRole.lab_tech, "General Medicine"),
+                    ("Dr. Emily", "(Pediatrics)", "pediatrics@gmail.com", StaffRole.pediatrics, "Pediatrics"),
+                    ("Dr. Olivia", "(Maternity)", "maternity@gmail.com", StaffRole.maternity, "General Medicine"),
                 ]
                 for f_name, l_name, email, role, dept_name in demo_staff_data:
                     if email not in existing_emails:

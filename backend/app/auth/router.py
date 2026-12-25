@@ -4,6 +4,7 @@ from pydantic import BaseModel, EmailStr
 from backend.app.database import get_db
 from backend.app.models.models import Patient, Staff, StaffRole
 from backend.app.auth.security import verify_password, create_access_token, hash_password
+from backend.app.auth.deps import require_roles
 from backend.app.schemas.schemas import LoginRequest, LoginResponse
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -16,12 +17,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         if not record:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 
-        if not record.password_hash:
-            record.password_hash = hash_password(payload.password if payload.password else "password123")
-            db.commit()
-            db.refresh(record)
-
-        if not verify_password(payload.password, record.password_hash):
+        if not record.password_hash or not verify_password(payload.password, record.password_hash):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 
         token = create_access_token({"sub": str(record.id), "role": "patient", "session_type": "patient"})
@@ -41,36 +37,8 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         clean_email = payload.email.strip().lower()
         record = db.query(Staff).filter(Staff.email == clean_email).first()
 
-        known_staff = {
-            "richard@gmail.com": ("Dr. Richard", "", StaffRole.doctor),
-            "emily@gmail.com": ("Nurse Emily", "", StaffRole.nurse),
-            "scott@gmail.com": ("Receptionist Michael", "Scott", StaffRole.receptionist),
-            "michael@gmail.com": ("Pharmacist Michael", "", StaffRole.pharmacist),
-            "angela@gmail.com": ("Operations Admin", "Angela", StaffRole.admin),
-            "jessica@gmail.com": ("Dr. Jessica Davis", "(Head of Hospital)", StaffRole.command_center),
-        }
-
-        if not record:
-            if clean_email in known_staff:
-                f_name, l_name, role_val = known_staff[clean_email]
-                record = Staff(
-                    first_name=f_name,
-                    last_name=l_name,
-                    email=clean_email,
-                    role=role_val,
-                    department_id=1,
-                    password_hash=hash_password("123")
-                )
-                db.add(record)
-                db.commit()
-                db.refresh(record)
-            else:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
-
-        if not record.password_hash:
-            record.password_hash = hash_password("123")
-            db.commit()
-            db.refresh(record)
+        if not record or not record.password_hash:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 
         if not verify_password(payload.password, record.password_hash):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
@@ -95,18 +63,21 @@ class StaffRegisterRequest(BaseModel):
     password: str
 
 @router.post("/register-staff", response_model=LoginResponse)
-def register_staff(payload: StaffRegisterRequest, db: Session = Depends(get_db)):
+def register_staff(
+    payload: StaffRegisterRequest,
+    db: Session = Depends(get_db),
+    _admin: dict = Depends(require_roles("admin")),
+):
     existing = db.query(Staff).filter(Staff.email == payload.email).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A staff account with this email address already exists.")
     
     pwd_hash = hash_password(payload.password)
     
-    role_enum = StaffRole.admin
     try:
         role_enum = StaffRole(payload.role)
-    except Exception:
-        role_enum = StaffRole.admin
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown staff role.")
 
     staff_record = Staff(
         first_name=payload.first_name,

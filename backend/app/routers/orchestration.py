@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List
 from backend.app.database import get_db
 from backend.app.schemas import schemas
 from backend.app.models import models
 from backend.app.orchestration.orchestrator import HospitalOrchestrator
+from backend.app.auth.deps import get_current_claims
 
 router = APIRouter()
 
@@ -30,7 +31,11 @@ def emit_event(
     department_id: int = None,
     agent_name: str = None,
     details: str = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    claims: dict = Depends(get_current_claims),
 ):
+    # Patients may only post events about themselves; staff may post for anyone.
+    if claims.get("session_type") == "patient" and str(patient_id) != str(claims["sub"]):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only post events for your own record.")
     orchestrator = HospitalOrchestrator(db)
     return orchestrator.emit_event(event_type, patient_id, department_id, agent_name, details)

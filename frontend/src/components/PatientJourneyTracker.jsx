@@ -43,7 +43,8 @@ export default function PatientJourneyTracker({ patientId, isDemoMode = false })
     for (let step of steps) {
       try {
         await fetch(`/api/v1/orchestration/events/emit?event_type=${step.type}&patient_id=${patientId}&department_id=${step.dept_id || ''}&details=${encodeURIComponent(step.details)}`, {
-          method: 'POST'
+          method: 'POST',
+          headers: { Authorization: `Bearer ${localStorage.getItem('curalink_token') || ''}` }
         });
       } catch (e) {
         console.error(e);

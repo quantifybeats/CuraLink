@@ -36,6 +36,11 @@ class StaffRole(str, enum.Enum):
     pharmacist = "pharmacist"
     admin = "admin"
     command_center = "command_center"
+    trauma = "trauma"
+    blood_bank = "blood_bank"
+    lab_tech = "lab_tech"
+    pediatrics = "pediatrics"
+    maternity = "maternity"
 
 class HospitalDepartment(Base):
     __tablename__ = "hospital_departments"
