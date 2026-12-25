@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import logging
 import datetime
@@ -56,75 +57,89 @@ You MUST output ONLY valid JSON matching this schema:
 Do not include any explanation or markdown formatting. Only return raw JSON.
 """
 
-def classify_intent(message: str) -> str:
-    if not llm_client.is_configured():
-        msg_lower = message.lower()
-        if "reschedule" in msg_lower or "move" in msg_lower or "change" in msg_lower:
-            return "reschedule_appointment"
-        elif "queue" in msg_lower or "wait" in msg_lower or "position" in msg_lower or "line" in msg_lower:
-            return "check_queue"
-        elif "explain" in msg_lower or "report" in msg_lower or "symptom" in msg_lower or "chest" in msg_lower or "pain" in msg_lower:
-            return "explain_report"
-        elif "diet" in msg_lower or "eat" in msg_lower or "food" in msg_lower or "nutri" in msg_lower:
-            return "diet_suggestions"
-        elif "hello" in msg_lower or msg_lower == "hi" or msg_lower.startswith("hi ") or "thank" in msg_lower:
-            return "general_chat"
-        else:
-            return "book_appointment"
+_INTENTS = {
+    "book_appointment", "reschedule_appointment", "check_queue",
+    "explain_report", "diet_suggestions", "general_chat",
+}
 
-    try:
-        text = llm_client.generate_llm_content(CLASSIFICATION_SYSTEM_PROMPT, message)
-        if text.startswith("```json"):
-            text = text[7:]
-        if text.endswith("```"):
-            text = text[:-3]
-        parsed = json.loads(text.strip())
-        return parsed.get("intent", "book_appointment")
-    except Exception as e:
-        print(f"Error classifying intent: {e}")
-        return "book_appointment"
+
+def _mentions(message: str, *stems: str) -> bool:
+    """True when a word in the message starts with one of the stems ("eat" does not match "breath")."""
+    return re.search(r"\b(?:" + "|".join(stems) + ")", message.lower()) is not None
+
+
+def _classify_by_keywords(message: str) -> str:
+    """Intent without AI. Symptom wording falls through to booking, which triages it."""
+    if _mentions(message, "reschedul", "postpone", "move", "change"):
+        return "reschedule_appointment"
+    if _mentions(message, "queue", "wait", "position", "line"):
+        return "check_queue"
+    if _mentions(message, "explain", "report"):
+        return "explain_report"
+    if _mentions(message, "diet", "eat", "food", "nutri"):
+        return "diet_suggestions"
+    if re.search(r"\b(?:hello|hi|hey|thanks|thank you|good (?:morning|afternoon|evening))\b", message.lower()):
+        return "general_chat"
+    return "book_appointment"
+
+
+def _strip_code_fence(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    return text.strip()
+
+
+def classify_intent(message: str) -> str:
+    if llm_client.is_configured():
+        try:
+            parsed = json.loads(_strip_code_fence(llm_client.generate_llm_content(CLASSIFICATION_SYSTEM_PROMPT, message)))
+            intent = parsed.get("intent") if isinstance(parsed, dict) else None
+            if intent in _INTENTS:
+                return intent
+            logger.warning("Intent agent returned an unknown intent; using keyword rules.")
+        except Exception as exc:
+            logger.warning("Intent agent fell back to keyword rules: %s", type(exc).__name__)
+    return _classify_by_keywords(message)
+
+
+def _parse_booking_by_keywords(message: str) -> dict:
+    if _mentions(message, "eye", "ophthalm"):
+        specialty = "Ophthalmology"
+    elif _mentions(message, "child", "pediatric", "son", "daughter", "kid"):
+        specialty = "Pediatrics"
+    elif _mentions(message, "knee", "back", "bone", "joint", "ortho", "fracture"):
+        specialty = "Orthopedics"
+    elif _mentions(message, "heart", "cardio", "chest"):
+        specialty = "Cardiology"
+    elif _mentions(message, "skin", "rash", "derm", "acne"):
+        specialty = "Dermatology"
+    else:
+        specialty = "General Medicine"
+    lowered = message.lower()
+    return {
+        "specialty_requested": specialty,
+        "preferred_day": "Friday" if "friday" in lowered else "tomorrow",
+        "preferred_time_of_day": "morning" if "morning" in lowered else "afternoon",
+        "urgency_level": "urgent" if "urgent" in lowered else "routine",
+        "symptoms_summary": message,
+    }
+
 
 def parse_booking_request(message: str) -> dict:
-    if not llm_client.is_configured():
-        print("GEMINI_API_KEY not configured. Using rule-based parsing simulation.")
-        msg_lower = message.lower()
-        if "eye" in msg_lower or "ophthalm" in msg_lower:
-            specialty = "Ophthalmology"
-        elif "child" in msg_lower or "pediatric" in msg_lower or "son" in msg_lower or "daughter" in msg_lower or "kid" in msg_lower:
-            specialty = "Pediatrics"
-        elif "knee" in msg_lower or "back" in msg_lower or "bone" in msg_lower or "joint" in msg_lower or "ortho" in msg_lower or "fracture" in msg_lower:
-            specialty = "Orthopedics"
-        elif "heart" in msg_lower or "cardio" in msg_lower or "chest" in msg_lower:
-            specialty = "Cardiology"
-        elif "skin" in msg_lower or "rash" in msg_lower or "derm" in msg_lower or "acne" in msg_lower:
-            specialty = "Dermatology"
-        else:
-            specialty = "General Medicine"
+    if llm_client.is_configured():
+        try:
+            parsed = json.loads(_strip_code_fence(llm_client.generate_llm_content(SYSTEM_PROMPT, message)))
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception as exc:
+            logger.warning("Booking parser fell back to keyword rules: %s", type(exc).__name__)
+    return _parse_booking_by_keywords(message)
 
-        return {
-            "specialty_requested": specialty,
-            "preferred_day": "Friday" if "friday" in message.lower() else "tomorrow",
-            "preferred_time_of_day": "morning" if "morning" in message.lower() else "afternoon",
-            "urgency_level": "urgent" if "urgent" in message.lower() else "routine",
-            "symptoms_summary": message
-        }
-
-    try:
-        text = llm_client.generate_llm_content(SYSTEM_PROMPT, message)
-        if text.startswith("```json"):
-            text = text[7:]
-        if text.endswith("```"):
-            text = text[:-3]
-        return json.loads(text.strip())
-    except Exception as e:
-        print(f"Error parsing with Gemini: {e}")
-        return {
-            "specialty_requested": "General Medicine",
-            "preferred_day": "tomorrow",
-            "preferred_time_of_day": "morning",
-            "urgency_level": "routine",
-            "symptoms_summary": message
-        }
 
 def _confirmation_template(doctor_name: str, specialty: str, formatted_time: str, triage_cat: str, urgency_score: int, recommended_dept: str, pre_visit: str) -> str:
     """Fixed wording, used when AI is off or its text fails the output guard."""
@@ -157,14 +172,16 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
             "and pre-visit care instructions. Do not use generic template text. Keep it concise, professional, and clear. Do not include markdown formatting or quotes. "
             "Write only the body of the message: no greeting and no sign-off. Use only the facts provided. "
             "Never output bracketed placeholders, and do not mention phone numbers or other contact details. "
-            "Never name a medicine, suggest a treatment or state a diagnosis."
+            "Never name a medicine, suggest a treatment or state a diagnosis. "
+            "State the doctor's name and the appointment time exactly as provided."
         )
         try:
             drafted = llm_client.generate_llm_content(system_instruction, prompt)
-            if is_safe_patient_text(drafted):
+            # Safe wording is not enough: the text must carry the real doctor and time.
+            if is_safe_patient_text(drafted) and doctor_name in drafted and formatted_time in drafted:
                 body = drafted
             else:
-                logger.warning("Booking confirmation from the LLM failed the output guard; using the template.")
+                logger.warning("Booking confirmation from the LLM failed the output guard or fact check; using the template.")
         except Exception as exc:
             logger.warning("Booking confirmation fell back to the template: %s", type(exc).__name__)
 
@@ -174,9 +191,23 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
     """Handle one chat message. The reply says whether AI was available while answering it."""
     llm_client.reset_degraded()
     result = _handle_message(db, patient_id, message)
+    # Last line of defence: whatever branch answered, unsafe wording never reaches the patient.
+    if result.get("success") and not result.get("escalated") and not is_safe_patient_text(result.get("message") or ""):
+        logger.warning("Chat reply failed the output guard; using fixed wording.")
+        result["message"] = _fixed_reply(result)
     ai_available = llm_client.is_configured() and not llm_client.was_degraded()
     result["ai_mode"] = "live" if ai_available else "fallback"
     return result
+
+
+STAFF_WILL_HELP = "I can't answer that safely here. A staff member will help you; please contact reception."
+
+
+def _fixed_reply(result: dict) -> str:
+    doctor_name, start_time = result.get("doctor_name"), result.get("start_time")
+    if doctor_name and isinstance(start_time, datetime.datetime):
+        return f"Your appointment with {doctor_name} is set for {start_time.strftime('%A, %B %d at %I:%M %p')}."
+    return STAFF_WILL_HELP
 
 
 def _handle_message(db: Session, patient_id: int, message: str) -> dict:

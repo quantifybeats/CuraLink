@@ -87,13 +87,6 @@ def test_unsafe_pre_visit_is_replaced(llm):
     assert SAFE_PRE_VISIT in body["message"]
 
 
-def test_safe_llm_confirmation_is_used(llm):
-    llm.answers(_scripted_llm("We look forward to seeing you at the Dermatology clinic."))
-    body = _book()
-    assert "We look forward to seeing you at the Dermatology clinic." in body["message"]
-    assert body["message"].startswith("Dear John,")
-
-
 def test_template_confirmation_without_llm_is_safe(llm):
     llm.off()
     body = _book("book a dermatologist tomorrow morning")

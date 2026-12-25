@@ -45,6 +45,34 @@ _DIAGNOSIS = re.compile(
     _FLAGS,
 )
 
+# "Take care" and "take your reports" are fine; any other "take ..." reads as a treatment instruction.
+_TAKE = re.compile(
+    r"\btake\b(?!\s+(?:care\b|note\b|a seat\b|your seat\b|your time\b|a number\b|a token\b|"
+    r"the (?:lift|stairs|elevator)\b|"
+    r"(?:your|the|any|all)\s+(?:\w+\s+)?(?:reports?|documents?|records?|id|scans?|x-rays?|list|card|papers?|prescriptions?)\b))",
+    _FLAGS,
+)
+
+_SELF_TREATMENT = re.compile(
+    r"\b(?:apply|rub|dab|massage|gargle|inhale)\b"
+    r"|\b(?:use|put)\b[^.!?\n]{0,40}\bon\s+(?:the|your|affected)\b"
+    r"|\b(?:stop|start|continue|avoid|skip|resume)\s+(?:taking|using)\b",
+    _FLAGS,
+)
+
+_GUESSED_DIAGNOSIS = re.compile(
+    r"\b(?:this|it|that)\s+(?:is|looks|seems|sounds|could be|may be|might be)\s+"
+    r"(?:probably|likely|most likely|just|only|nothing)\b",
+    _FLAGS,
+)
+
+# Telling a patient they need no care is as risky as a wrong treatment.
+_DISMISSAL = re.compile(
+    r"\b(?:no need|(?:don'?t|do not|won'?t|will not)\s+need|not necessary|unnecessary)\s+to\s+"
+    r"(?:see|visit|consult|call|come)\b",
+    _FLAGS,
+)
+
 # "You have eczema" is a diagnosis; "You have an appointment" is not.
 _YOU_HAVE = re.compile(r"\byou\s+(?:may|might|likely|probably|could)?\s*have\b([^.!?\n]{0,40})", _FLAGS)
 _HARMLESS_AFTER_YOU_HAVE = re.compile(
@@ -60,7 +88,10 @@ def is_safe_patient_text(text: str) -> bool:
         return False
     if _PLACEHOLDER.search(text) or _DOSE.search(text) or _MEDICINE.search(text):
         return False
+    text = text.replace("\u2019", "'")
     if _TREATMENT.search(text) or _DIAGNOSIS.search(text):
+        return False
+    if _TAKE.search(text) or _SELF_TREATMENT.search(text) or _GUESSED_DIAGNOSIS.search(text) or _DISMISSAL.search(text):
         return False
     for match in _YOU_HAVE.finditer(text):
         if not _HARMLESS_AFTER_YOU_HAVE.match(match.group(1)):

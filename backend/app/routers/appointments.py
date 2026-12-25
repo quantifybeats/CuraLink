@@ -1,13 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
-from pydantic import BaseModel
+from typing import List, Optional
+from pydantic import BaseModel, field_validator
 from backend.app.database import get_db
 from backend.app.schemas.schemas import AppointmentCreate, AppointmentResponse, AgentBookingRequest, AgentBookingResponse, DoctorResponse, DepartmentResponse, AppointmentReschedule, PatientResponse, PatientCreate
 from backend.app.models.models import Appointment, AppointmentStatus, Doctor, HospitalDepartment, Patient
 from backend.app.agents.appointment_agent import run_appointment_agent
 from backend.app.agents.triage_agent import triage_symptoms
 from backend.app.agents.clinical_expert_agent import explain_medical_report, generate_diet_suggestions
+from backend.app.safety.emergency_rules import detect_emergency
+from backend.app.safety.escalation import escalate_emergency
+from backend.app.schemas.schemas import MAX_CHAT_MESSAGE_LENGTH
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -65,6 +68,11 @@ def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
 
 @router.post("/", response_model=AppointmentResponse)
 def create_appointment(appointment: AppointmentCreate, db: Session = Depends(get_db)):
+    # Same rule as the chat: a red-flag complaint is escalated, never booked as a routine visit.
+    red_flag = detect_emergency(appointment.chief_complaint or "")
+    if red_flag:
+        escalation = escalate_emergency(db, appointment.patient_id, appointment.chief_complaint, red_flag.category)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=escalation["message"])
     db_appointment = Appointment(
         patient_id=appointment.patient_id,
         doctor_id=appointment.doctor_id,
@@ -128,8 +136,23 @@ def reschedule_appointment(appointment_id: int, payload: AppointmentReschedule, 
     return appointment
 
 # Pydantic schemas for new CuraLink features
+def _patient_text(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Please type a message.")
+    if len(value) > MAX_CHAT_MESSAGE_LENGTH:
+        raise ValueError(f"Message is too long ({MAX_CHAT_MESSAGE_LENGTH} characters at most).")
+    return value
+
+
 class TriageRequest(BaseModel):
     message: str
+    patient_id: Optional[int] = None
+
+    @field_validator("message")
+    @classmethod
+    def _check(cls, value: str) -> str:
+        return _patient_text(value)
 
 class TriageResponse(BaseModel):
     triage_category: str
@@ -137,9 +160,15 @@ class TriageResponse(BaseModel):
     target_department: str
     is_emergency: bool
     pre_visit_instructions: str
+    escalated: bool = False
 
 class ExplainReportRequest(BaseModel):
     text: str
+
+    @field_validator("text")
+    @classmethod
+    def _check(cls, value: str) -> str:
+        return _patient_text(value)
 
 class ExplainReportResponse(BaseModel):
     explanation: str
@@ -147,39 +176,45 @@ class ExplainReportResponse(BaseModel):
 class DietSuggestionRequest(BaseModel):
     condition: str
 
+    @field_validator("condition")
+    @classmethod
+    def _check(cls, value: str) -> str:
+        return _patient_text(value)
+
 class DietSuggestionResponse(BaseModel):
     suggestion: str
 
+
+def _escalate_if_red_flag(db: Session, text: str, patient_id: Optional[int] = None) -> Optional[str]:
+    """Return the call-now message when the text is a red flag (after alerting staff), else None."""
+    red_flag = detect_emergency(text)
+    if not red_flag:
+        return None
+    return escalate_emergency(db, patient_id, text, red_flag.category)["message"]
+
+
 @router.post("/triage", response_model=TriageResponse)
-def triage_patient_symptoms(payload: TriageRequest):
-    try:
-        result = triage_symptoms(payload.message)
-        return TriageResponse(**result)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Triage agent error: {str(e)}"
+def triage_patient_symptoms(payload: TriageRequest, db: Session = Depends(get_db)):
+    result = triage_symptoms(payload.message)
+    if result.get("is_emergency"):
+        red_flag = detect_emergency(payload.message)
+        escalation = escalate_emergency(
+            db, payload.patient_id, payload.message, red_flag.category if red_flag else "triage_agent"
         )
+        return TriageResponse(**{**result, "pre_visit_instructions": escalation["message"], "escalated": True})
+    return TriageResponse(**result)
 
 @router.post("/explain-report", response_model=ExplainReportResponse)
-def explain_patient_report(payload: ExplainReportRequest):
-    try:
-        explanation = explain_medical_report(payload.text)
-        return ExplainReportResponse(explanation=explanation)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Report explainer error: {str(e)}"
-        )
+def explain_patient_report(payload: ExplainReportRequest, db: Session = Depends(get_db)):
+    call_now = _escalate_if_red_flag(db, payload.text)
+    if call_now:
+        return ExplainReportResponse(explanation=call_now)
+    return ExplainReportResponse(explanation=explain_medical_report(payload.text))
 
 @router.post("/diet-suggestion", response_model=DietSuggestionResponse)
-def generate_patient_diet(payload: DietSuggestionRequest):
-    try:
-        suggestion = generate_diet_suggestions(payload.condition)
-        return DietSuggestionResponse(suggestion=suggestion)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Diet agent error: {str(e)}"
-        )
+def generate_patient_diet(payload: DietSuggestionRequest, db: Session = Depends(get_db)):
+    call_now = _escalate_if_red_flag(db, payload.condition)
+    if call_now:
+        return DietSuggestionResponse(suggestion=call_now)
+    return DietSuggestionResponse(suggestion=generate_diet_suggestions(payload.condition))
 

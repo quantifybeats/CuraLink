@@ -4,6 +4,8 @@ import logging
 from backend.app.agents import llm_client
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER, EmergencyMatch, detect_emergency
 
+from backend.app.safety.output_guard import SAFE_PRE_VISIT
+
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
@@ -62,8 +64,17 @@ def rule_based_triage(message: str) -> dict:
     return _result("routine", 2, "General Medicine", "Bring your current medication list and any recent reports.")
 
 
+_TRUTHY = {"true", "yes", "y", "1"}
+_EMERGENCY_WORDS = {"emergency", "critical", "severe", "immediate", "life-threatening", "life threatening"}
+EMERGENCY_SCORE = 9
+
+
 def _parse_llm_triage(text: str) -> dict:
-    """Turn the model's reply into a triage result, or raise ValueError."""
+    """Turn the model's reply into a triage result, or raise ValueError.
+
+    Any sign of an emergency in the reply (flag, score or wording) wins over the rest.
+    The model's own advice text is never passed on to the patient.
+    """
     text = text.strip()
     if text.startswith("```json"):
         text = text[7:]
@@ -76,18 +87,23 @@ def _parse_llm_triage(text: str) -> dict:
         raise ValueError("triage reply is not an object")
 
     category = str(data.get("triage_category", "")).strip().lower()
-    if category not in _CATEGORIES:
-        raise ValueError("triage reply has no valid category")
     flagged = data.get("is_emergency")
     if isinstance(flagged, str):
-        flagged = flagged.strip().lower() == "true"
-    if flagged:
-        category = "emergency"
-
-    score = max(1, min(10, int(data.get("urgency_score", 3))))
+        flagged = flagged.strip().lower() in _TRUTHY
+    try:
+        score = max(1, min(10, int(data.get("urgency_score", 3))))
+    except (TypeError, ValueError):
+        score = 3
     department = str(data.get("target_department") or "General Medicine").strip()
-    instructions = str(data.get("pre_visit_instructions") or "").strip()
-    return _result(category, score, department, instructions)
+
+    if flagged or score >= EMERGENCY_SCORE or category in _EMERGENCY_WORDS:
+        return _result(
+            "emergency", max(score, EMERGENCY_SCORE), department,
+            f"Call {EMERGENCY_NUMBER} now or go to the nearest emergency room.",
+        )
+    if category not in _CATEGORIES:
+        raise ValueError("triage reply has no valid category")
+    return _result(category, score, department, SAFE_PRE_VISIT)
 
 
 def triage_symptoms(message: str) -> dict:

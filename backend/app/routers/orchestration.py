@@ -24,6 +24,12 @@ def get_patient_journey(patient_id: int, db: Session = Depends(get_db)):
 def get_hospital_events(patient_id: int, db: Session = Depends(get_db)):
     return db.query(models.HospitalEvent).filter_by(patient_id=patient_id).order_by(models.HospitalEvent.timestamp.desc()).all()
 
+PATIENT_DEMO_EVENTS = {
+    "PATIENT_REGISTERED", "TRIAGE_COMPLETED", "ROUTED_TO_DEPARTMENT", "CONSULTATION_STARTED",
+    "DIAGNOSTIC_REQUESTED", "DIAGNOSTIC_RESULT_AVAILABLE", "PRESCRIPTION_CREATED", "DISCHARGED",
+}
+
+
 @router.post("/events/emit", response_model=schemas.HospitalEventResponse)
 def emit_event(
     event_type: str,
@@ -34,8 +40,13 @@ def emit_event(
     db: Session = Depends(get_db),
     claims: dict = Depends(get_current_claims),
 ):
-    # Patients may only post events about themselves; staff may post for anyone.
-    if claims.get("session_type") == "patient" and str(patient_id) != str(claims["sub"]):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only post events for your own record.")
+    # Staff may post any event. Everyone else is treated as a patient: own record only,
+    # journey-demo events only, and the server labels the source so agents can ignore it.
+    if claims.get("session_type") != "hospital":
+        if str(patient_id) != str(claims["sub"]):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only post events for your own record.")
+        if event_type not in PATIENT_DEMO_EVENTS:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This event can only be posted by hospital staff.")
+        agent_name = "patient_demo"
     orchestrator = HospitalOrchestrator(db)
     return orchestrator.emit_event(event_type, patient_id, department_id, agent_name, details)

@@ -4,7 +4,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from backend.app.models.models import EmergencyCase, Patient, PatientJourney
+from backend.app.models.models import EmergencyCase, Patient, PatientJourney, TraumaQueue
 from backend.app.orchestration.orchestrator import HospitalOrchestrator
 from backend.app.safety.emergency_rules import EMERGENCY_NUMBER
 
@@ -32,6 +32,13 @@ def escalate_emergency(db: Session, patient_id: Optional[int], message: str, cat
             status="active",
         )
         db.add(case)
+        # The trauma team's screen reads this queue: this row is what "staff have been alerted" means.
+        db.add(TraumaQueue(
+            patient_name=(f"{patient.first_name} {patient.last_name}" if patient else "Unknown patient (chat)")[:100],
+            triage_level="Red (Immediate)",
+            complaint=(message or "")[:200],
+            wait_time="0 min",
+        ))
         db.commit()
         db.refresh(case)
 

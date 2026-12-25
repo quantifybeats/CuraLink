@@ -477,7 +477,10 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
         setBookingStep(5);
         fetchPatientData();
       } else {
-        alert("Appointment time conflict or server rejection. Please choose another slot.");
+        const problem = await res.json().catch(() => ({}));
+        alert(res.status === 409 && typeof problem.detail === 'string'
+          ? problem.detail
+          : "Appointment time conflict or server rejection. Please choose another slot.");
       }
     } catch (e) {
       console.error(e);
@@ -550,7 +553,7 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
       const res = await fetch('/api/v1/appointments/triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: symptomTriageMsg })
+        body: JSON.stringify({ message: symptomTriageMsg, patient_id: patientData?.id })
       });
       if (res.ok) {
         const data = await res.json();
@@ -908,8 +911,15 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
                           {triageOutput.triage_category}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-300 font-semibold leading-relaxed">{triageOutput.pre_visit_instructions}</p>
+                      {triageOutput.is_emergency ? (
+                        <p role="alert" className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/50 text-[11px] text-red-500 font-bold leading-relaxed">
+                          {triageOutput.pre_visit_instructions}
+                        </p>
+                      ) : (
+                        <p className="text-[10px] text-slate-300 font-semibold leading-relaxed">{triageOutput.pre_visit_instructions}</p>
+                      )}
                       
+                      {!triageOutput.is_emergency && (
                       <div className="flex justify-end pt-1 border-t border-brand-border">
                         <button 
                           onClick={() => setBookingStep(3)}
@@ -918,6 +928,7 @@ export default function PatientDashboard({ onNavigate, userRole, setUserRole, se
                           Confirm & Route to {triageOutput.target_department} <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      )}
                     </div>
                   )}
                 </div>
