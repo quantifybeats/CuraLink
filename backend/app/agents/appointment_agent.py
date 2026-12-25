@@ -1,5 +1,6 @@
 import os
 import json
+import logging
 import datetime
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
@@ -9,6 +10,9 @@ from backend.app.models.models import Doctor, HospitalDepartment, Appointment, A
 from backend.app.agents.triage_agent import triage_symptoms
 from backend.app.safety.emergency_rules import detect_emergency
 from backend.app.safety.escalation import escalate_emergency
+from backend.app.safety.output_guard import SAFE_PRE_VISIT, is_safe_patient_text
+
+logger = logging.getLogger(__name__)
 from backend.app.agents.clinical_expert_agent import explain_medical_report, generate_diet_suggestions
 
 CLASSIFICATION_SYSTEM_PROMPT = """
@@ -122,12 +126,22 @@ def parse_booking_request(message: str) -> dict:
             "symptoms_summary": message
         }
 
+def _confirmation_template(doctor_name: str, specialty: str, formatted_time: str, triage_cat: str, urgency_score: int, recommended_dept: str, pre_visit: str) -> str:
+    """Fixed wording, used when AI is off or its text fails the output guard."""
+    return (
+        f"Your appointment with {doctor_name} ({specialty}) is booked for {formatted_time}.\n"
+        f"Clinic: {recommended_dept}. Triage priority: {str(triage_cat).capitalize()} ({urgency_score}/10).\n\n"
+        f"Before your visit: {pre_visit}"
+    )
+
+
 def generate_booking_confirmation_message(doctor_name: str, specialty: str, formatted_time: str, triage_cat: str, urgency_score: int, recommended_dept: str, pre_visit: str, patient_first_name: str = "") -> str:
-    if not llm_client.is_configured():
-        triage_info = f"\n\n[AI Triage Rating: {triage_cat.upper()} (Priority Score: {urgency_score}/10)]\n*Recommended Clinic: {recommended_dept}*\n\nPre-visit Care: {pre_visit}"
-        return f"MediFlow has booked your appointment with {doctor_name} ({specialty}) for {formatted_time}.{triage_info}"
-    
-    try:
+    # Greeting and sign-off are added here so the patient's name is never sent to an LLM provider.
+    greeting = f"Dear {patient_first_name}," if patient_first_name else "Hello,"
+    template = _confirmation_template(doctor_name, specialty, formatted_time, triage_cat, urgency_score, recommended_dept, pre_visit)
+
+    body = template
+    if llm_client.is_configured():
         prompt = (
             f"Doctor Name: {doctor_name}\n"
             f"Specialty: {specialty}\n"
@@ -142,16 +156,19 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
             "booking confirmation message for the patient, detailing their upcoming appointment, recommended clinic, triage status, "
             "and pre-visit care instructions. Do not use generic template text. Keep it concise, professional, and clear. Do not include markdown formatting or quotes. "
             "Write only the body of the message: no greeting and no sign-off. Use only the facts provided. "
-            "Never output bracketed placeholders, and do not mention phone numbers or other contact details."
+            "Never output bracketed placeholders, and do not mention phone numbers or other contact details. "
+            "Never name a medicine, suggest a treatment or state a diagnosis."
         )
-        body = llm_client.generate_llm_content(system_instruction, prompt)
-        # The greeting is added here so the patient's name is not sent to the LLM provider.
-        greeting = f"Dear {patient_first_name}," if patient_first_name else "Hello,"
-        return f"{greeting}\n\n{body}\n\nWarm regards,\nCuraLink"
-    except Exception as e:
-        print(f"Error generating confirmation message: {e}")
-        triage_info = f"\n\n[AI Triage Rating: {triage_cat.upper()} (Priority Score: {urgency_score}/10)]\n*Recommended Clinic: {recommended_dept}*\n\nPre-visit Care: {pre_visit}"
-        return f"MediFlow has booked your appointment with {doctor_name} ({specialty}) for {formatted_time}.{triage_info}"
+        try:
+            drafted = llm_client.generate_llm_content(system_instruction, prompt)
+            if is_safe_patient_text(drafted):
+                body = drafted
+            else:
+                logger.warning("Booking confirmation from the LLM failed the output guard; using the template.")
+        except Exception as exc:
+            logger.warning("Booking confirmation fell back to the template: %s", type(exc).__name__)
+
+    return f"{greeting}\n\n{body}\n\nWarm regards,\nCuraLink"
 
 def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
     # Safety first: red flags are checked in plain code before any agent runs.
@@ -341,6 +358,9 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
         triage_cat = triage_result.get("triage_category", "routine")
         urgency_score = triage_result.get("urgency_score", 3)
         pre_visit = triage_result.get("pre_visit_instructions", "")
+        # Pre-visit text may come from a model: never pass on medicine or treatment advice.
+        if not is_safe_patient_text(pre_visit):
+            pre_visit = SAFE_PRE_VISIT
 
         # The triage agent can also call an emergency. Same outcome: escalate, book nothing.
         if triage_result.get("is_emergency") or triage_cat == "emergency":
@@ -425,7 +445,8 @@ def run_appointment_agent(db: Session, patient_id: int, message: str) -> dict:
             formatted_time=formatted_time,
             triage_cat=triage_cat,
             urgency_score=urgency_score,
-            recommended_dept=recommended_dept,
+            # Clinic name comes from our own records, not from the model's reply.
+            recommended_dept=dept.name if dept else selected_doctor.specialty,
             pre_visit=pre_visit,
             patient_first_name=patient.first_name if patient else ""
         )
