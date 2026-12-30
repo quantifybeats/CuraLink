@@ -47,6 +47,8 @@ AGENTS = {a.name: a for a in (
 
 def handoff_path(source: str, target: str) -> list:
     """The agents passed through from source to target, following only declared handoffs."""
+    if source == target:
+        return [source]  # already there: nothing to hand off
     paths = [[source]]
     for _ in range(MAX_HANDOFFS):
         for path in list(paths):

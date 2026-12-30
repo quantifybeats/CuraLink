@@ -11,7 +11,7 @@ from backend.app.safety.output_guard import is_safe_patient_text
 logger = logging.getLogger(__name__)
 
 CLASSIFICATION_SYSTEM_PROMPT = """
-You are the Intent Router for MediFlow AI. Your job is to classify the patient's message into one of these categories:
+You are the Intent Router for CuraLink. Your job is to classify the patient's message into one of these categories:
 1. "book_appointment" - User wants to book a new appointment or see a doctor/specialty.
 2. "check_queue" - User wants to check their current wait time, queue position, or check-in status.
 3. "reschedule_appointment" - User wants to change, move, or reschedule an existing appointment.
@@ -130,7 +130,7 @@ def generate_booking_confirmation_message(doctor_name: str, specialty: str, form
             f"Pre-visit Care Instructions: {pre_visit}"
         )
         system_instruction = (
-            "You are the Booking Confirmation Agent for MediFlow AI. Your job is to draft a warm, highly professional "
+            "You are the Booking Confirmation Agent for CuraLink. Your job is to draft a warm, highly professional "
             "booking confirmation message for the patient, detailing their upcoming appointment, recommended clinic, triage status, "
             "and pre-visit care instructions. Do not use generic template text. Keep it concise, professional, and clear. Do not include markdown formatting or quotes. "
             "Write only the body of the message: no greeting and no sign-off. Use only the facts provided. "

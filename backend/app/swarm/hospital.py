@@ -75,6 +75,8 @@ class Context:
 
 def emergency(ctx: Context) -> str:
     case = ctx.case()
+    if case is None:
+        return "No emergency case found, so no bay was reserved."
     bay = None
     if not (case and case.assigned_bed):
         drill = ctx.is_drill()  # a drill takes only a free bay, and gives it up to a real patient
@@ -157,8 +159,8 @@ def followup(ctx: Context) -> str:
             f"Reminder: your visit is on {when}. Bring a photo ID and your current medication list.")
     if event == "DIAGNOSTIC_RESULT_AVAILABLE":
         test = ctx.data.get("test_name") or "test"
-        return ctx.tell_patient(f"Your {test} result is ready. Your doctor will go through it with you; "
-                                "you do not need to do anything now.")
+        return ctx.tell_patient(f"Your {test} result is ready. Your doctor will go through it with you. "
+                                "If you feel unwell or have questions, contact your doctor.")
     if event == "DISCHARGED":
         if not ctx.patient:
             return "Patient unknown, so no follow-up was set."

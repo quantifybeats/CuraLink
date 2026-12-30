@@ -74,9 +74,22 @@ export default function ReceptionDashboard({ user, onLogout, onNavigate }) {
     return () => clearInterval(interval);
   }, []);
 
+  // Keep the walk-in department and doctor matching what the two selects show
+  useEffect(() => {
+    if (!departments.length || !doctors.length) return;
+    const dept = departments.some(d => d.id === Number(walkInDept)) ? Number(walkInDept) : departments[0].id;
+    if (dept !== Number(walkInDept)) setWalkInDept(dept);
+    const inDept = doctors.filter(d => d.department_id === dept);
+    if (!inDept.some(d => d.id === Number(walkInDoctor))) setWalkInDoctor(inDept[0]?.id ?? '');
+  }, [departments, doctors, walkInDept, walkInDoctor]);
+
   const handleWalkInCheckIn = async (e) => {
     e.preventDefault();
     if (!walkInName || !walkInPhone) return;
+    if (!walkInDoctor) {
+      alert('Please choose a doctor. This department may not have one.');
+      return;
+    }
 
     try {
       const response = await fetch('/api/v1/appointments/walk-in', {
@@ -145,15 +158,19 @@ export default function ReceptionDashboard({ user, onLogout, onNavigate }) {
       const response = await fetch(`/api/v1/appointments/doctor-delay?doctor_id=${doctorId}&delay_minutes=${delayMins}`, {
         method: 'POST'
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (response.ok) {
-        alert(`Logged ${delayMins} min delay for Doctor. Auto-shifting schedules and dispatched SMS notifications.`);
+        const moved = data.rescheduled_appointments?.length ?? 0;
+        alert(moved
+          ? `Logged a ${delayMins} min delay. ${moved} visit(s) moved and patients notified inside the app.`
+          : 'No upcoming visits today needed moving, so no one was notified.');
         fetchData();
       } else {
-        alert(data.detail || 'The delay could not be saved. Nothing was moved.');
+        alert(typeof data.detail === 'string' ? data.detail : 'The delay could not be saved.');
       }
     } catch (e) {
       console.error(e);
+      alert('Could not reach the server. Please check the schedule before trying again.');
     }
   };
 
@@ -281,7 +298,11 @@ export default function ReceptionDashboard({ user, onLogout, onNavigate }) {
                 <label className="font-bold text-brand-muted">Assign Department</label>
                 <select 
                   value={walkInDept}
-                  onChange={(e) => setWalkInDept(e.target.value)}
+                  onChange={(e) => {
+                    const dept = e.target.value;
+                    setWalkInDept(dept);
+                    setWalkInDoctor(doctors.find(d => d.department_id === Number(dept))?.id ?? '');
+                  }}
                   className="w-full px-2 py-2 bg-brand-bg border border-brand-border rounded-xl focus:outline-none text-brand-text font-semibold"
                 >
                   {departments.map(d => (
@@ -301,9 +322,7 @@ export default function ReceptionDashboard({ user, onLogout, onNavigate }) {
                     <option key={doc.id} value={doc.id}>Dr. {doc.first_name} {doc.last_name}</option>
                   ))}
                   {doctors.filter(d => d.department_id === Number(walkInDept)).length === 0 && (
-                    doctors.map(doc => (
-                      <option key={doc.id} value={doc.id}>Dr. {doc.first_name} {doc.last_name}</option>
-                    ))
+                    <option value="">No doctor in this department</option>
                   )}
                 </select>
               </div>

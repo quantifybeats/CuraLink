@@ -5,6 +5,7 @@ import NotificationBell from '../components/NotificationBell';
 export default function BloodBankDashboard({ user, onLogout, onNavigate }) {
   const [inventory, setInventory] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [dispatchingId, setDispatchingId] = useState(null);
 
   const fetchData = async () => {
     try {
@@ -27,15 +28,29 @@ export default function BloodBankDashboard({ user, onLogout, onNavigate }) {
   }, []);
 
   const handleDispatch = async (req) => {
+    const invItem = inventory.find(i => i.blood_group === req.blood_group);
+    if (!invItem) {
+      alert(`No ${req.blood_group} stock record found. The request was not dispatched.`);
+      return;
+    }
+    setDispatchingId(req.id);
     try {
-      const invItem = inventory.find(i => i.blood_group === req.blood_group);
-      if (invItem) {
-        await fetch(`/api/v1/blood-bank/inventory/${invItem.id}/dispatch?units=${req.units_required}`, { method: 'PUT' });
+      const res = await fetch(`/api/v1/blood-bank/inventory/${invItem.id}/dispatch?units=${req.units_required}`, { method: 'PUT' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(typeof data.detail === 'string' ? data.detail : 'Dispatch failed. The request was not changed.');
+        return;
       }
-      await fetch(`/api/v1/blood-bank/requests/${req.id}/status?status=dispatched`, { method: 'PUT' });
+      const statusRes = await fetch(`/api/v1/blood-bank/requests/${req.id}/status?status=dispatched`, { method: 'PUT' });
+      if (!statusRes.ok) {
+        alert('The units were taken from stock, but the request could not be marked dispatched. Do not dispatch it again.');
+      }
       fetchData();
     } catch (err) {
       console.error(err);
+      alert('Could not reach the server. Check the stock count before trying again.');
+    } finally {
+      setDispatchingId(null);
     }
   };
 
@@ -124,7 +139,7 @@ export default function BloodBankDashboard({ user, onLogout, onNavigate }) {
                     </div>
                   </div>
                   
-                  <button onClick={() => handleDispatch(req)} className="w-full mt-1 py-1.5 bg-brand-card hover:bg-brand-hover border border-brand-border rounded-lg text-[10px] font-bold text-brand-text transition flex items-center justify-center gap-1 cursor-pointer">
+                  <button onClick={() => handleDispatch(req)} disabled={dispatchingId !== null} className="w-full mt-1 py-1.5 bg-brand-card hover:bg-brand-hover border border-brand-border rounded-lg text-[10px] font-bold text-brand-text transition flex items-center justify-center gap-1 cursor-pointer">
                     <CheckCircle className="w-3 h-3"/> Dispatch Units
                   </button>
                 </div>

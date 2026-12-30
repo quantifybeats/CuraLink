@@ -1,4 +1,5 @@
 import logging
+import re
 
 from backend.app.agents import llm_client
 from backend.app.safety.output_guard import is_safe_patient_text
@@ -34,7 +35,7 @@ def explain_medical_report(text: str) -> str:
 
 def _general_diet_tips(condition: str) -> str:
     cond_lower = condition.lower()
-    if "flu" in cond_lower:
+    if re.search(r"\b(flu|influenza)\b", cond_lower):  # a whole word: not "fluid", not "reflux"
         return (
             "For flu recovery:\n"
             "• **Hydration First**: Consume warm chicken broths, herbal teas, and water.\n"

@@ -33,7 +33,7 @@ try:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
-        allow_credentials=True,
+        allow_credentials=bool(_cors_origins_env),  # never together with "*": any site could then send credentials
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -346,7 +346,7 @@ try:
     def read_root():
         return {
             "status": "online",
-            "service": "Neuralink Care Backend",
+            "service": "CuraLink API",
             "api_docs_url": "/docs"
         }
 

@@ -10,7 +10,7 @@ from backend.app.safety.output_guard import SAFE_PRE_VISIT
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
-You are the Patient Triage & Routing Agent for MediFlow AI. Your job is to assess the severity of a patient's symptoms and recommend the appropriate clinic routing.
+You are the Patient Triage & Routing Agent for CuraLink. Your job is to assess the severity of a patient's symptoms and recommend the appropriate clinic routing.
 Analyze the symptoms and output ONLY valid JSON matching this schema:
 {
   "triage_category": "routine" | "urgent" | "emergency",
@@ -61,8 +61,11 @@ def rule_based_triage(message: str) -> dict:
         return _result("routine", 3, "Pediatrics", "Bring any pediatric history charts with you to the consult.")
     if has("skin", "rash", "derm", "acne"):
         return _result("routine", 2, "Dermatology", "Bring a list of any skin products you are using.")
-    if has("knee", "back", "fracture", "bone", "pain"):
+    if has("knee", "fracture", "bone", "back pain", "backache", "back ache", "my back", "lower back", "upper back"):
         return _result("urgent", 5, "Orthopedics", "Bring any previous scans or X-rays with you.")
+    if has("pain"):
+        # Pain with no body part named is not a bone problem: a general doctor sees it first.
+        return _result("urgent", 5, "General Medicine", "Bring your current medication list and any recent reports.")
     return _result("routine", 2, "General Medicine", "Bring your current medication list and any recent reports.")
 
 
@@ -116,8 +119,12 @@ def _second_opinion(rules: dict, model: dict) -> dict:
     if _RANK[rules["triage_category"]] == _RANK[model["triage_category"]]:
         return model
     higher = max(rules, model, key=lambda r: _RANK[r["triage_category"]])
-    return {**higher, "pre_visit_instructions": higher["pre_visit_instructions"] if higher["is_emergency"] else SAFE_PRE_VISIT,
-            "needs_review": True}
+    merged = {**higher, "pre_visit_instructions": higher["pre_visit_instructions"] if higher["is_emergency"] else SAFE_PRE_VISIT,
+              "needs_review": True}
+    if not higher["is_emergency"] and model.get("target_department"):
+        # The higher urgency wins, but the model read the whole message: its choice of clinic stands.
+        merged["target_department"] = model["target_department"]
+    return merged
 
 
 def triage_symptoms(message: str) -> dict:

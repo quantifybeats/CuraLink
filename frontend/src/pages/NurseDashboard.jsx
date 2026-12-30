@@ -76,22 +76,25 @@ export default function NurseDashboard({ user, onLogout, onNavigate }) {
     if (!selectedAppt) return;
 
     try {
-      // 1. Submit Vital parameters to logs
-      // Perform database check-in or update status to checked_in/triage completed
-      // If patient is not yet checked in, check them in
+      // Check-in is the only thing saved here; vitals and notes have no storage
       if (selectedAppt.status !== 'checked_in' && selectedAppt.status !== 'in_consultation') {
-        await fetch(`/api/v1/queue/check-in?appointment_id=${selectedAppt.id}`, {
+        const res = await fetch(`/api/v1/queue/check-in?appointment_id=${selectedAppt.id}`, {
           method: 'POST'
         });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          alert(typeof data.detail === 'string' ? data.detail : 'Check-in failed. Please try again.');
+          return;
+        }
+        alert("Patient checked in. Vitals and notes are not stored in this demo.");
+      } else {
+        alert("This patient is already checked in. Vitals and notes are not stored in this demo.");
       }
-
-      // Add a simulated log or system alert if critical
-      alert(`Triage file created for ${selectedAppt.patient?.first_name}. Vitals: BP: ${bp}, Temp: ${temp}°F, Pulse: ${pulse} bpm, O2: ${o2}%. Routed to clinic.`);
       setSelectedAppt(null);
       fetchAppointments();
     } catch (e) {
       console.error(e);
-      alert("Error saving triage records.");
+      alert("Could not reach the server. Check the queue before trying again.");
     }
   };
 

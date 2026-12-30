@@ -1,7 +1,7 @@
 import datetime
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from backend.app.auth.policy import patient_id_of
 from backend.app.safety.escalation import EMERGENCY_MESSAGE_NO_ALERT
 from sqlalchemy.orm import Session
@@ -57,7 +57,10 @@ def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
         mrn = 'MRN-' + str(random.randint(100000, 999999))
         
     from backend.app.auth.security import hash_password
-    pwd = patient.password if patient.password else "password123"
+    if patient.password and len(patient.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=422, detail="Password is too long. Use 72 characters or fewer.")
+    # No password given: a random one nobody knows, never a shared default anyone could sign in with.
+    pwd = patient.password if patient.password else secrets.token_urlsafe(32)
     pwd_hash = hash_password(pwd)
 
     db_patient = Patient(
@@ -183,7 +186,8 @@ def update_appointment_status(appointment_id: int, status_str: AppointmentStatus
 from backend.app.agents.rescheduling_agent import VisitClash, run_rescheduling_agent
 
 @router.post("/doctor-delay")
-def trigger_doctor_delay(doctor_id: int, delay_minutes: int, db: Session = Depends(get_db)):
+def trigger_doctor_delay(doctor_id: int, delay_minutes: int = Query(..., ge=1, le=240),
+                         db: Session = Depends(get_db)):
     try:
         rescheduled = run_rescheduling_agent(db, doctor_id, delay_minutes)
     except VisitClash:

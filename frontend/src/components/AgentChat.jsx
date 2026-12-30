@@ -107,7 +107,7 @@ export default function AgentChat({ onClose, patientId }) {
       setLoading(false);
       setMessages(prev => [...prev, { 
         sender: 'bot', 
-        text: 'I could not reach the scheduling service. Please try again, or contact reception.' 
+        text: 'I could not reach the scheduling service. Please try again, or contact reception. If this is an emergency, call 112 now.' 
       }]);
     }
   };
@@ -250,7 +250,7 @@ export default function AgentChat({ onClose, patientId }) {
             </div>
             <div className="p-3 bg-brand-bg/50 text-brand-muted rounded-2xl rounded-tl-none text-xs border border-brand-border flex items-center gap-2 shadow-sm">
               <span className="w-2 h-2 bg-brand-accent rounded-full animate-ping" />
-              Agent is analyzing schedule database...
+              Working on it…
             </div>
           </div>
         )}
@@ -278,6 +278,10 @@ export default function AgentChat({ onClose, patientId }) {
           </div>
         </div>
       )}
+
+      <p role="note" className="px-4 py-1.5 border-t border-brand-border text-[10px] text-brand-muted">
+        Emergency? Call 112. This is a demo and no hospital staff are watching this chat.
+      </p>
 
       {/* Input Form */}
       <form onSubmit={(e) => handleSend(e)} className="p-4 border-t border-brand-border bg-brand-card/50 flex gap-2">

@@ -12,7 +12,7 @@ from backend.app.models.models import Appointment, Patient, Doctor, Notification
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
-You are the Rescheduling & Communications Agent for MediFlow AI. Your job is to draft a warm, highly professional, and empathetic SMS notification to a patient whose appointment has been pushed back due to a clinical backlog or surgical emergency.
+You are the Rescheduling & Communications Agent for CuraLink. Your job is to draft a warm, highly professional, and empathetic SMS notification to a patient whose appointment has been pushed back due to a clinical backlog or surgical emergency.
 You will be provided:
 - Doctor Name
 - Reason for the visit
@@ -67,13 +67,16 @@ def run_rescheduling_agent(db: Session, doctor_id: int, delay_minutes: int) -> l
 
     doctor_name = f"{doctor.first_name} {doctor.last_name}"
     now = hospital_now()
+    # A delay is about today's clinic. Visits on later days keep their times.
+    end_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0) + datetime.timedelta(days=1)
 
     # 2. Find all upcoming scheduled/confirmed appointments for this doctor today
     appointments = db.query(Appointment).filter(
         Appointment.doctor_id == doctor_id,
         Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.confirmed,
                                 AppointmentStatus.checked_in]),
-        Appointment.start_time >= now
+        Appointment.start_time >= now,
+        Appointment.start_time < end_of_today,
     ).order_by(Appointment.start_time).all()
 
     # One at a time, starting at the far end, so no visit lands on one that has not moved yet.

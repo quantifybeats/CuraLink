@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, Activity, Ambulance, Clock, HeartPulse, Stethoscope, Droplet, UserMinus, ShieldAlert, LogOut, ChevronRight, ActivitySquare, AlertCircle, Syringe, Plus } from 'lucide-react';
+import { AlertTriangle, Activity, Ambulance, Clock, HeartPulse, Stethoscope, Droplet, UserMinus, ShieldAlert, LogOut, ChevronRight, ActivitySquare, AlertCircle, Syringe } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
 
 export default function TraumaDashboard({ user, onLogout, onNavigate }) {
@@ -162,7 +162,7 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
                 <ActivitySquare className="w-4 h-4 text-amber-500" />
                 Emergency Triage Queue
               </h3>
-              <span className="text-[10px] text-brand-muted font-mono">Total: 14</span>
+              <span className="text-[10px] text-brand-muted font-mono">Total: {traumaQueue.length}</span>
             </div>
             
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
@@ -180,10 +180,6 @@ export default function TraumaDashboard({ user, onLogout, onNavigate }) {
                   </div>
                 </div>
               ))}
-              
-              <div className="p-3 bg-brand-bg/50 border border-dashed border-brand-border rounded-xl text-center cursor-pointer hover:bg-brand-bg transition-colors">
-                <span className="text-[10px] text-brand-muted font-bold flex items-center justify-center gap-1"><Plus className="w-3 h-3"/> 11 more waiting...</span>
-              </div>
             </div>
           </div>
         </div>

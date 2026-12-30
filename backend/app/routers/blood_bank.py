@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List
 from backend.app.database import get_db
@@ -12,18 +12,22 @@ def get_inventory(db: Session = Depends(get_db)):
     return db.query(models.BloodInventory).order_by(models.BloodInventory.id).all()
 
 @router.put("/inventory/{id}/dispatch", response_model=schemas.BloodInventoryResponse)
-def dispatch_units(id: int, units: int, db: Session = Depends(get_db)):
-    inv = db.query(models.BloodInventory).filter_by(id=id).first()
-    if inv and inv.units_available >= units:
-        inv.units_available -= units
-        if inv.units_available < 10:
-            inv.status = "Critical"
-        elif inv.units_available < 20:
-            inv.status = "Low"
-        else:
-            inv.status = "Optimal"
-        db.commit()
-        db.refresh(inv)
+def dispatch_units(id: int, units: int = Query(..., ge=1), db: Session = Depends(get_db)):
+    inv = db.query(models.BloodInventory).filter_by(id=id).with_for_update().first()
+    if inv is None:
+        raise HTTPException(status_code=404, detail="Blood stock not found.")
+    if inv.units_available < units:
+        raise HTTPException(status_code=409, detail=f"Only {inv.units_available} units of {inv.blood_group} left. "
+                                                    "Nothing was dispatched.")
+    inv.units_available -= units
+    if inv.units_available < 10:
+        inv.status = "Critical"
+    elif inv.units_available < 20:
+        inv.status = "Low"
+    else:
+        inv.status = "Optimal"
+    db.commit()
+    db.refresh(inv)
     return inv
 
 @router.get("/requests", response_model=List[schemas.BloodRequestResponse])

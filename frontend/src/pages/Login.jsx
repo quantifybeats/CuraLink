@@ -381,13 +381,9 @@ export default function Login({ onLogin }) {
 
           {/* Testimonial snippet */}
           <div className="p-5 rounded-2xl bg-slate-900/50 border border-slate-800/80 backdrop-blur-md">
-            <p className="text-xs text-slate-400 font-semibold italic">
-              "We have reduced clinical backlog by over 34% since routing intake operations through CuraLink's neural queue booking engines."
+            <p className="text-xs text-slate-400 font-semibold">
+              Reception, nursing and clinical screens work from the same appointment queue, so check-ins made at the desk show up for the care team.
             </p>
-            <div className="mt-3 flex items-center gap-2.5">
-              <div className="w-6 h-6 rounded-full bg-brand-accent/20 border border-brand-accent/40 flex items-center justify-center text-[10px] text-brand-accent font-bold">JD</div>
-              <span className="text-[10px] text-slate-300 font-bold">Dr. Jessica Davis, Chief Medical Officer</span>
-            </div>
           </div>
         </div>
 
@@ -594,7 +590,7 @@ export default function Login({ onLogin }) {
                               required
                               value={hospitalEmail}
                               onChange={(e) => setHospitalEmail(e.target.value)}
-                              placeholder="richard.patel@mediflow.com"
+                              placeholder="name@example.com"
                               className="w-full pl-9 pr-4 py-2.5 bg-brand-bg/50 border border-brand-border focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/20 rounded-xl text-xs focus:outline-none text-brand-text placeholder-brand-muted/70 font-semibold transition-all"
                             />
                             <Mail className="w-4 h-4 text-brand-muted absolute left-3 top-3.5" />
@@ -690,7 +686,7 @@ export default function Login({ onLogin }) {
                         <div className="pt-4 border-t border-brand-border/60 mt-4 text-center">
                           <p className="text-[10px] text-slate-400 font-semibold leading-relaxed flex items-center justify-center gap-1.5">
                             <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            HIPAA & RBAC Active: Staff credentials strictly grant access to your designated clinical domain.
+                            Public demo. Use made-up details only. Do not enter real patient information.
                           </p>
                         </div>
                       </form>

@@ -4,6 +4,7 @@ import datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.agents import rescheduling_agent
 from backend.app.clock import hospital_now
 from backend.app.database import SessionLocal
 from backend.app.main import app
@@ -115,7 +116,13 @@ def test_patients_cannot_register_walk_ins():
 
 # --- doctor delay -------------------------------------------------------------
 
-def test_back_to_back_visits_can_all_be_delayed():
+@pytest.fixture
+def delay_day(monkeypatch):
+    """A delay only moves today's visits, so these tests make 'today' the day the visits are on."""
+    monkeypatch.setattr(rescheduling_agent, "hospital_now", lambda: tomorrow(8, 0))
+
+
+def test_back_to_back_visits_can_all_be_delayed(delay_day):
     doctor_id, department_id = new_doctor()
     ids = [visit(doctor_id, department_id, tomorrow(9, 0)), visit(doctor_id, department_id, tomorrow(9, 30))]
     reply = client.post("/api/v1/appointments/doctor-delay", headers=as_staff("receptionist"),
@@ -125,7 +132,25 @@ def test_back_to_back_visits_can_all_be_delayed():
     assert [r["appointment_id"] for r in reply.json()["rescheduled_appointments"]] == ids
 
 
-def test_a_delay_that_runs_into_a_finished_visit_is_refused_cleanly():
+def test_a_delay_leaves_later_days_alone(delay_day):
+    doctor_id, department_id = new_doctor()
+    day_after = tomorrow(9, 0) + datetime.timedelta(days=1)
+    ids = [visit(doctor_id, department_id, tomorrow(9, 0)), visit(doctor_id, department_id, day_after)]
+    reply = client.post("/api/v1/appointments/doctor-delay", headers=as_staff("receptionist"),
+                        params={"doctor_id": doctor_id, "delay_minutes": 30})
+    assert reply.status_code == 200, reply.text
+    assert starts(ids) == [tomorrow(9, 30), day_after]
+
+
+@pytest.mark.parametrize("minutes", [0, -30, 241, 100000])
+def test_a_delay_must_be_between_1_and_240_minutes(minutes):
+    doctor_id, _ = new_doctor()
+    reply = client.post("/api/v1/appointments/doctor-delay", headers=as_staff("receptionist"),
+                        params={"doctor_id": doctor_id, "delay_minutes": minutes})
+    assert reply.status_code == 422
+
+
+def test_a_delay_that_runs_into_a_finished_visit_is_refused_cleanly(delay_day):
     doctor_id, department_id = new_doctor()
     ids = [visit(doctor_id, department_id, tomorrow(9, 0)), visit(doctor_id, department_id, tomorrow(9, 30))]
     db_do(lambda db: (setattr(db.get(models.Appointment, ids[1]), "status", models.AppointmentStatus.completed),
